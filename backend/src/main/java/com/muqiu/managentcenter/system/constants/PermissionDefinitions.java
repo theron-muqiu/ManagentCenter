@@ -20,7 +20,8 @@ public final class PermissionDefinitions {
             new Definition("role:assign-permission", "分配角色权限", 2, "role:query", null, 3),
             new Definition("menu:audit", "日志管理", 0, null, null, 1),
             new Definition("operation-log:query", "操作记录", 1, "menu:audit", "/audit/operations", 0),
-            new Definition("login-log:query", "登录日志", 1, "menu:audit", "/audit/logins", 1)
+            new Definition("login-log:query", "登录日志", 1, "menu:audit", "/audit/logins", 1),
+            new Definition("menu:finance", "记账管理", 0, null, "/finance", 2)
     );
 
     /** 仅静态定义，不允许实例化。 */

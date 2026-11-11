@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  构建镜像时使用的 Maven 配置：默认走阿里云公共仓库镜像提升国内拉取速度。
+  需要官方源或其他镜像时可覆盖 build arg MAVEN_MIRROR_URL 后重新构建。
+  该文件只影响镜像构建阶段，不参与运行时配置，也不包含任何凭据。
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+  <mirrors>
+    <mirror>
+      <id>build-mirror</id>
+      <name>Build-time Maven mirror</name>
+      <url>${env.MAVEN_MIRROR_URL}</url>
+      <mirrorOf>central</mirrorOf>
+    </mirror>
+  </mirrors>
+</settings>

@@ -10,6 +10,7 @@ export const router = createRouter({ history: createWebHistory(), routes: [
     { path: 'system/roles', component: () => import('../views/RoleView.vue'), meta: { permission: 'role:query' } },
     { path: 'audit/operations', component: () => import('../views/OperationLogView.vue'), meta: { permission: 'operation-log:query' } },
     { path: 'audit/logins', component: () => import('../views/LoginLogView.vue'), meta: { permission: 'login-log:query' } },
+    { path: 'finance', component: () => import('../views/finance/FinanceView.vue'), meta: { permission: 'menu:finance' } },
     { path: 'unavailable', component: () => import('../views/UnavailableView.vue') },
     { path: 'forbidden', component: () => import('../views/ForbiddenView.vue') },
   ] },

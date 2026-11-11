@@ -45,6 +45,12 @@ public class AuditCaptureFilter extends OncePerRequestFilter {
             context.module = "user"; context.feature = "新增用户"; context.operationType = OperationType.CREATE.code(); context.targetType = TargetType.USER.code(); context.path = path;
         } else if (method.equals("POST") && path.equals("/api/roles")) {
             context.module = "role"; context.feature = "新增角色"; context.operationType = OperationType.CREATE.code(); context.targetType = TargetType.ROLE.code(); context.path = path;
+        } else if (method.equals("GET") && (path.equals("/api/finance/exports/monthly-summary") || path.equals("/api/finance/exports/monthly-trend"))) {
+            // 汇总导出属于数据外带操作，仅记录功能与结果，不记录导出内容。
+            context.module = "finance";
+            context.feature = path.endsWith("monthly-summary") ? "导出月度财务汇总" : "导出按月收支趋势";
+            context.operationType = OperationType.EXPORT.code();
+            context.path = path;
         } else {
             var match = java.util.regex.Pattern.compile("^/api/(users|roles)/([^/]+)(/(status|password|roles|permissions))?$").matcher(path);
             if (match.matches()) {

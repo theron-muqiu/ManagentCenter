@@ -18,4 +18,9 @@ public record ApiResponse<T>(
     public static ApiResponse<Void> failure(ErrorCode error) {
         return new ApiResponse<>(error.code(), error.message(), null);
     }
+
+    /** 构造带安全补充说明的错误响应，补充说明不得包含敏感原文。 */
+    public static ApiResponse<Void> failure(ErrorCode error, String message) {
+        return new ApiResponse<>(error.code(), message, null);
+    }
 }

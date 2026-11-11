@@ -1,10 +1,10 @@
 # ManagentCenter 基础后台
 
-前后端分离的基础管理网站，覆盖登录、本人改密、用户资料与启停、管理员重置密码、角色管理、用户角色分配、角色权限分配、操作记录和登录日志。暂不包含业务模块。
+前后端分离的基础管理网站，覆盖登录、本人改密、用户资料与启停、管理员重置密码、角色管理、用户角色分配、角色权限分配、操作记录和登录日志。当前工作区另含个人记账 finance 模块。
 
 首次版本：`v0.1.0`。稳定版本维护在 `main`，日常开发集成在 `develop`。功能开发从 `develop` 创建 `feature/*` 分支，修复使用 `fix/*`，发布使用 `release/*`；生产紧急修复从 `main` 创建 `hotfix/*`，合并后同步回 `develop`。提交说明以中文为主，长期分支不强制推送。
 
-技术栈：Java 21、Spring Boot 3.5.13 / Spring Security 6.5.9、Spring JDBC、Flyway 11.20.2、MySQL 8.4、Redis 7；Vue 3、TypeScript、Element Plus、Vite。25 个接口均以 `/api` 开头。
+技术栈：Java 21、Spring Boot 3.5.13 / Spring Security 6.5.9、Spring JDBC、Flyway 11.20.2、MySQL 8.4、Redis 7；Vue 3、TypeScript、Element Plus、Vite。接口统一以 `/api` 开头。
 
 ## 界面设计
 
@@ -16,14 +16,27 @@
 
 本次界面验证通过21项前端组件测试、TypeScript检查及生产构建。主操作、次级文字、侧栏文字与语义状态配色的静态对比度均超过4.5:1；未运行浏览器端到端或实际设备视觉测试。
 
+## 项目目录
+
+- `backend/`：后端源码、测试和 Maven 项目定义，保持 Java 约定布局。
+- `frontend/`：前端源码、组件测试和 Node 项目定义。
+- `deploy/`：集中存放 Dockerfile、Nginx、构建仓库配置、环境及告警模板，见 [部署说明](<deploy/README.md>)。
+- `compose.yml`：唯一完整编排入口；`.dockerignore`：根构建上下文白名单。
+- `docs/`：本地需求、设计、任务、分析报告及交接资料，见 [结构分析与整理记录](<docs/项目结构分析与整理记录.md>)。
+- `design-system/`：已版本化的界面设计规范，保留独立目录。
+- `tools/`：与应用运行解耦的辅助工具，见 [工具说明](<tools/README.md>)。
+
+不把 IDE/Agent 配置、真实凭据与构建产物混入运行镜像，不为目录整理重命名业务包、路由或 Flyway 历史。
+
 ## 后端目录
 
-当前业务统一属于 `system` 模块，模块内按职责分层。后续业务模块可与 `system` 平级。
+后端按业务模块组织：`system` 负责基础管理，`finance` 负责个人记账，`common` 提供通用能力；模块内按职责分层。
 
 ```text
 com.muqiu.managentcenter/
 ├── ManagentCenterApplication.java
 ├── common/                通用响应、错误处理、JSON配置和校验
+├── finance/               个人记账：账本、账户、分类、交易、预算、报表、回收站
 └── system/                系统管理模块
     ├── controller/        登录、用户、角色、权限、日志接口
     ├── service/           业务规则、事务及独立日志写入
@@ -43,24 +56,61 @@ com.muqiu.managentcenter/
 
 ## 本地启动
 
-需要 Java 21、Maven 3.9、Node.js 22、pnpm 11，以及 MySQL 8.4 / Redis 7。复制 `deploy/.env.example` 为根目录 `.env`，填写独立随机数据库、Redis、初始化管理员密码。不得提交真实凭据。`DB_USERNAME/DB_PASSWORD` 应与 `MYSQL_USER/MYSQL_PASSWORD` 一致。
+复制 `deploy/.env.example` 为根目录 `.env`，填写独立随机数据库、Redis、初始化管理员密码。不得提交真实凭据。`DB_USERNAME/DB_PASSWORD` 应与 `MYSQL_USER/MYSQL_PASSWORD` 一致。
 
-可用依赖配置创建本地数据库与 Redis：
+### 方式一：Docker 全量编排（推荐，无需本机安装 Java/Node）
+
+在仓库根目录执行（Docker Compose 2.20+）：
 
 ```sh
-docker compose --env-file .env -f deploy/compose.yml up -d
+# 首次启动会自动构建缺失的镜像；已有镜像直接复用，不重复下载依赖。
+docker compose up -d
+
+# 修改源码后重新构建并更新整套服务。
+docker compose up -d --build
+
+# 统一查看状态、日志与停止（保留数据卷）。
+docker compose ps
+docker compose logs --tail=100 backend web
+docker compose down
 ```
 
-依赖只监听本机，示例默认 MySQL 13316 / Redis 13379，可用 `.env` 中的 `MYSQL_PORT` / `REDIS_PORT` 调整；MySQL 端口需同时更新 `DB_URL`。当前生成的本地 `.env` 使用13317/13380，避开已有验证容器。如果端口已有服务，请调整配置，勿停止或覆盖现有数据库。数据放在具名卷内，`down` 保留数据，勿随意执行带卷删除参数的命令。
+Windows 本机没有 Docker 命令时，在 WSL 的仓库根目录执行以上命令。
+根目录 `compose.yml` 是唯一完整编排文件，直接管理四个服务，前端和后端都在容器内从源码构建，**无需先在本机运行 Maven、pnpm 或手动准备 jar**。Maven 依赖使用 BuildKit 缓存复用，直接执行 package，不再额外执行 go-offline 拉取报告插件。首次构建仍取决于镜像与依赖下载速度。
 
-将 `.env` 的变量注入后端进程。在 Bash/WSL 中，可使用 `set -a; source .env; set +a`；PowerShell 使用进程环境变量或 IDE 环境配置。示例文件适用于 Bash，PowerShell 不应直接执行该文件。敏感值不要放入命令参数或终端输出。
+编排包含 4 个服务，全部加入固定网段 `172.28.0.0/24`：
+
+| 服务 | 说明 | 宿主机端口（仅回环） |
+| --- | --- | --- |
+| `web` | nginx + 前端 dist，SPA history 路由回退，`/api` 反代到 `backend:8080` | `${WEB_PORT}`，默认 18080 |
+| `backend` | 多阶段 Maven 构建的 Spring Boot 应用，非 root 运行，时区 UTC | `${BACKEND_PORT}`，默认 28080 |
+| `mysql` | MySQL 8.4，UTC，`--default-time-zone=+00:00` | `${MYSQL_PORT}`，默认 13316 |
+| `redis` | Redis 7 + AOF + 密码认证 | `${REDIS_PORT}`，默认 13379 |
+
+启动顺序由健康检查保证：`mysql`、`redis` 健康后启动 `backend`（就绪信号为 8080 端口可连接，Flyway 迁移完成后才绑定），`backend` 健康后启动 `web`。登录入口是 `http://127.0.0.1:${WEB_PORT}`（默认 18080）；`backend` 端口仅供本机排查，对外访问应走 `web` 的同源代理。
+
+容器内连接串由 `compose.yml` 注入（`DB_URL` 指向 `mysql:3306`、`REDIS_HOST=redis`、`SERVER_ADDRESS=0.0.0.0`），与 `.env` 中供本机原生启动使用的 `127.0.0.1` 连接串互不影响。`web` 容器固定地址 `172.28.0.10`，后端 `TRUSTED_PROXIES` 默认为该地址，避免信任任意来源头，操作/登录日志才能记录真实客户端地址。
+
+数据放在具名卷内，`down` 保留数据，勿随意执行带卷删除参数的命令。只启依赖（后端仍在本机跑）时：
+
+```sh
+docker compose up -d mysql redis
+```
+
+依赖只监听本机，示例默认 MySQL 13316 / Redis 13379，可用 `.env` 中的 `MYSQL_PORT` / `REDIS_PORT` 调整；MySQL 端口需同时更新 `DB_URL`。当前生成的本地 `.env` 使用13317/13380，避开已有验证容器。如果端口已有服务，请调整配置，勿停止或覆盖现有数据库。
+
+本地编排只监听回环地址并使用纯 HTTP，仅限本机自用；对外部署必须使用 `deploy/nginx/https.conf.example` 的 HTTPS 模板提供同源加密访问，不得直接暴露本编排端口。
+
+### 方式二：本机原生启动（开发调试）
+
+需要 Java 21、Maven 3.9、Node.js 22、pnpm 11。先用上面的 `up -d mysql redis` 起依赖。将 `.env` 的变量注入后端进程：在 Bash/WSL 中可使用 `set -a; source .env; set +a`；PowerShell 使用进程环境变量或 IDE 环境配置。示例文件适用于 Bash，PowerShell 不应直接执行该文件。敏感值不要放入命令参数或终端输出。
 
 ```sh
 cd backend
 mvn spring-boot:run
 ```
 
-后端默认监听 127.0.0.1:8080。Flyway 自动创建 7 张表；首次启动初始化 15 个固定权限和超级管理员。初始化账号仅创建一次，再次启动不覆盖密码、资料或状态；首次创建管理员必须由环境提供有效初始化密码。账号区分大小写且创建后不可修改。手机号/邮箱选填、不要求唯一，仅作联系资料。
+后端默认监听 127.0.0.1:8080。Flyway 自动执行基础管理及记账模块的 V1/V2/V3 迁移；首次启动初始化固定权限与超级管理员。初始化账号仅创建一次，再次启动不覆盖密码、资料或状态；首次创建管理员必须由环境提供有效初始化密码。账号区分大小写且创建后不可修改。手机号/邮箱选填、不要求唯一，仅作联系资料。
 
 另开终端：
 
@@ -90,17 +140,36 @@ pnpm build
 
 后端产物在 `backend/target/`，前端产物在 `frontend/dist/`。前端构建包含 TypeScript 检查。验证范围为真实数据库/Redis 集成与前端组件测试，不运行浏览器端到端测试。
 
+镜像与编排文件（部署配置集中到 deploy，根目录仅保留编排入口与构建忽略规则）：
+
+| 文件 | 作用 |
+| --- | --- |
+| [compose.yml](<compose.yml>) | 唯一完整编排文件，四个服务、网络、健康检查、持久化卷 |
+| [.dockerignore](<.dockerignore>) | 根构建上下文白名单，排除真实凭据、Agent 配置及本地产物 |
+| [后端 Dockerfile](<deploy/backend/Dockerfile>) | Maven → JRE 多阶段构建，缓存依赖、非 root、UTC |
+| [Maven 配置](<deploy/backend/maven-settings.xml>) | 容器构建专用仓库镜像配置 |
+| [前端 Dockerfile](<deploy/frontend/Dockerfile>) | Node/pnpm → Nginx 多阶段构建 |
+| [本地 Nginx 配置](<deploy/nginx/default.conf>) | 同源代理、SPA 回退及安全响应头 |
+| [HTTPS 模板](<deploy/nginx/https.conf.example>) | 对外 HTTPS 部署参考，非自动启用 |
+| [审计告警模板](<deploy/monitoring/audit-alerts.example.yml>) | 日志平台告警参考，非自动启用 |
+
+单独构建镜像（不启动）：
+
+```sh
+docker compose build
+```
+
 ## 认证、权限与日志
 
 登录返回随机不可解释 Bearer Token；Redis 仅保存 Token 的 SHA-256 键和会话资料，必须配置正数 `AUTH_TOKEN_TTL`，示例为两小时。前端在内存和 sessionStorage 保存凭据，请求只使用 Authorization 头，不使用 JWT、Cookie 或数据库会话表。禁止在 URL 中传递凭据。
 
 改密、重置密码和启用转停用在数据库事务中增加认证版本，使该用户全部旧登录失效；重新启用不会恢复旧 Token。每次请求读取最新用户及角色权限，角色权限并集即时生效；默认拒绝。超级管理员拥有固定全部权限且不可停用。有任意用户关联（含停用用户）的角色不可删除。
 
-两类日志各有独立全平台查看权限。十个关键写接口记录操作历史，登录请求记录登录历史；查询、退出及初始化不采集。事务提交决定成功结果，已提交而响应失败仍记为成功。日志独立事务写入超时为两秒；失败只记安全 `AUDIT_WRITE_FAILED` ERROR，不阻断原业务，不保证零遗漏。历史不依赖当前对象存在，不保存密码、凭据或完整联系方式。示例告警见 `deploy/audit-alerts.example.yml`，需接入实际日志平台及告警路由。
+两类日志各有独立全平台查看权限。十个关键写接口记录操作历史，登录请求记录登录历史；查询、退出及初始化不采集。事务提交决定成功结果，已提交而响应失败仍记为成功。日志独立事务写入超时为两秒；失败只记安全 `AUDIT_WRITE_FAILED` ERROR，不阻断原业务，不保证零遗漏。历史不依赖当前对象存在，不保存密码、凭据或完整联系方式。示例告警见 `deploy/monitoring/audit-alerts.example.yml`，需接入实际日志平台及告警路由。
 
 ## 生产运行配置
 
-`deploy/nginx.conf.example` 提供同源 HTTPS、SPA 路由与安全请求头模板。替换域名、证书和路径，将 dist 放入静态目录；后端 8080 仅允许代理访问。代理跨主机时用 `SERVER_ADDRESS` 指定后端私网接口并限制入站来源。应用 `TRUSTED_PROXIES` 只填写连接后端的实际代理精确 IP，未配置时忽略来源头。多层代理需同步代理链策略，不能信任任意客户端头。
+`deploy/nginx/https.conf.example` 提供同源 HTTPS、SPA 路由与安全请求头模板。替换域名、证书和路径，将 dist 放入静态目录；后端 8080 仅允许代理访问。代理跨主机时用 `SERVER_ADDRESS` 指定后端私网接口并限制入站来源。应用 `TRUSTED_PROXIES` 只填写连接后端的实际代理精确 IP，未配置时忽略来源头。多层代理需同步代理链策略，不能信任任意客户端头。
 
 Redis 应使用独立实例或账号、私网访问和认证；生产建议 ACL 账号仅授权 `rbac:token:*` 及实际所需 GET/SET/DEL 命令，跨主机链路应通过受控加密网络或 TLS 代理。示例本地依赖启用 AOF，但恢复旧备份可能复活退出过的 Token：**恢复后先暂停认证流量、在恢复实例清空 `rbac:token:*` 命名空间，再开放流量，要求全部重新登录**。使用 SCAN 分批匹配删除，不对共享 Redis 执行 FLUSHALL。所有节点同步时钟并使用 UTC，禁止通过增加 TTL 来绕过恢复步骤。
 

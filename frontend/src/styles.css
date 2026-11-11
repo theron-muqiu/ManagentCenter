@@ -45,3 +45,24 @@
 .brand{color:#fff}.skip-link{color:#fff}.metric-bottom a,.panel-footer-link{color:#245de8}
 .icon-button{cursor:pointer}.icon-button:disabled{cursor:default}
 .date-filters{max-width:100%}
+
+/* 记账模块：分区、卡片与工具条，沿用既有 surface 视觉风格。 */
+.finance-page{display:flex;flex-direction:column;gap:16px}
+.finance-tabs > .el-tabs__header{margin-bottom:8px}
+.finance-section{display:flex;flex-direction:column;gap:16px}
+.finance-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.finance-error{margin:0;color:#c45656;font-size:13px}
+.finance-hint{margin:0;color:#6b7280;font-size:13px}
+.finance-empty{margin:0;color:#6b7280;font-size:13px}
+.finance-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.finance-card{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border:1px solid #e5e7eb;border-radius:10px;background:#fff}
+.finance-card span{font-size:13px;color:#6b7280}
+.finance-card strong{font-size:18px;color:#111827}
+.finance-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.finance-panel{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #e5e7eb;border-radius:10px;background:#fff}
+.finance-panel h3{margin:0;font-size:15px;color:#111827}
+.finance-rank{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#374151;padding:4px 0}
+.finance-budget-total{display:flex;flex-direction:column;gap:6px}
+.finance-budget-row{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#6b7280;padding:2px 0}
+.finance-budget-form{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.finance-budget-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#6b7280}

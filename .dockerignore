@@ -1,0 +1,34 @@
+# 白名单构建上下文：凭据、IDE/Agent 配置、文档和本地产物不会发送给构建器。
+**
+!backend/
+!backend/pom.xml
+!backend/src/
+!backend/src/**
+!frontend/
+!frontend/package.json
+!frontend/pnpm-lock.yaml
+!frontend/pnpm-workspace.yaml
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src/
+!frontend/src/**
+!deploy/
+!deploy/backend/
+!deploy/backend/Dockerfile
+!deploy/backend/maven-settings.xml
+!deploy/frontend/
+!deploy/frontend/Dockerfile
+!deploy/nginx/
+!deploy/nginx/default.conf
+
+# 显式排除目录重新纳入时可能递归包含的产物和敏感文件。
+**/node_modules/**
+**/target/**
+**/dist/**
+**/.git/**
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.log

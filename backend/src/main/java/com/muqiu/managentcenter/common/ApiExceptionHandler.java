@@ -26,7 +26,8 @@ public class ApiExceptionHandler {
         ErrorCode error = exception.error();
         request.setAttribute("audit.errorCode", error.code());
         log.warn("[业务处理] 操作失败 requestId={} code={}", request.getAttribute("audit.requestId"), error.code());
-        return ResponseEntity.status(error.httpStatus()).body(ApiResponse.failure(error));
+        return ResponseEntity.status(error.httpStatus()).body(exception.detail() == null
+                ? ApiResponse.failure(error) : ApiResponse.failure(error, exception.detail()));
     }
 
     /** 映射格式和约束错误，不输出校验对象或原始值。 */
