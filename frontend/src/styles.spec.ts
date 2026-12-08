@@ -40,3 +40,16 @@ it('组件样式只允许布局约束，导航树主题单独限定', () => {
   }
   expect(collisions).toEqual([])
 })
+
+it('暗色主题只覆盖语义 token，并保留 16/14 字号基线', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8')
+  const dark = css.slice(css.indexOf('html.dark{'))
+  const block = dark.slice(0, dark.indexOf('}'))
+  // 暗色块只允许定义变量，不允许直接写组件选择器样式。
+  expect(block).toContain('--mc-bg-page')
+  expect(block).toContain('--el-bg-color')
+  expect(block).not.toMatch(/\.el-/)
+  // 字号基线写在基础 :root（token 之前的那一段）里。
+  expect(css).toContain('font-size:16px')
+  expect(css).toContain('--el-font-size-small:14px')
+})

@@ -19,20 +19,39 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class UserRepository {
     /** 明确内部字段映射，不向接口直接序列化。 */
-    private static final RowMapper<UserAccount> ACCOUNT = UserRepository::mapAccount;
+    private final RowMapper<UserAccount> ACCOUNT = this::mapAccount;
     /** 数据库组件。 */
     private final JdbcTemplate jdbc;
+    /** 隐私解密：联系方式列有密文时优先解密。 */
+    private final com.muqiu.managentcenter.common.privacy.PrivacyCipher cipher;
 
-    /** 注入数据库组件。 */
-    public UserRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    /** 注入数据库组件与解密器。 */
+    public UserRepository(JdbcTemplate jdbc, com.muqiu.managentcenter.common.privacy.PrivacyCipher cipher) {
+        this.jdbc = jdbc;
+        this.cipher = cipher;
+    }
 
-    /** 从 UTC 数据库列构造内部账号。 */
-    private static UserAccount mapAccount(ResultSet row, int index) throws SQLException {
-        return new UserAccount(row.getLong("id"), row.getString("username"), row.getString("display_name"),
+    /** 从 UTC 数据库列构造内部账号；联系方式优先解密密文列。 */
+    private UserAccount mapAccount(ResultSet row, int index) throws SQLException {
+        String username = row.getString("username");
+        String phone = decrypt(username, "phone", row.getBytes("phone_cipher"), row.getString("phone"));
+        String email = decrypt(username, "email", row.getBytes("email_cipher"), row.getString("email"));
+        return new UserAccount(row.getLong("id"), username, row.getString("display_name"),
                 row.getString("password_hash"), row.getInt("status"), row.getBoolean("is_super_admin"),
-                row.getString("phone"), row.getString("email"), row.getLong("version"), row.getLong("auth_version"),
+                phone, email, row.getLong("version"), row.getLong("auth_version"),
                 row.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC),
                 row.getObject("updated_at", LocalDateTime.class).toInstant(ZoneOffset.UTC));
+    }
+
+    /** 联系方式 AAD：绑定账号与字段，避免跨账号或跨字段复用。 */
+    public static String aad(String username, String field) {
+        return "sys_user|" + username + "|" + field;
+    }
+
+    /** 有密文先解密；否则回退历史明文。 */
+    private String decrypt(String username, String field, byte[] cipherBytes, String legacyPlain) {
+        if (cipherBytes == null || cipherBytes.length == 0) return legacyPlain;
+        return cipher.decrypt(cipherBytes, aad(username, field));
     }
 
     /** 精确大小写敏感账号检索，不转换账号。 */
@@ -60,7 +79,10 @@ public class UserRepository {
         UserAccount user = findById(id);
         List<RoleOption> roles = jdbc.query("SELECT r.id,r.name FROM sys_role r JOIN sys_user_role ur ON ur.role_id=r.id WHERE ur.user_id=? ORDER BY r.id",
                 (row, index) -> new RoleOption(Long.toString(row.getLong("id")), row.getString("name")), id);
-        return new UserView(Long.toString(user.id()), user.username(), user.displayName(), user.phone(), user.email(),
+        // 联系方式一律脱敏输出；库中明文问题由 T016/T017 的密文切换解决。
+        return new UserView(Long.toString(user.id()), user.username(), user.displayName(),
+                com.muqiu.managentcenter.common.privacy.PrivacyMask.phone(user.phone()),
+                com.muqiu.managentcenter.common.privacy.PrivacyMask.email(user.email()),
                 user.status(), user.superAdmin(), Long.toString(user.version()), user.createdAt(), user.updatedAt(), roles);
     }
 

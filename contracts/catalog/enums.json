@@ -1,0 +1,695 @@
+{
+  "version": 1,
+  "domains": {
+    "system": [
+      {
+        "name": "UserStatus",
+        "label": "用户状态",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "DISABLED",
+            "label": "停用"
+          },
+          {
+            "code": 1,
+            "symbol": "ENABLED",
+            "label": "启用"
+          }
+        ]
+      },
+      {
+        "name": "LogResult",
+        "label": "记录结果",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "FAILURE",
+            "label": "失败"
+          },
+          {
+            "code": 1,
+            "symbol": "SUCCESS",
+            "label": "成功"
+          }
+        ]
+      },
+      {
+        "name": "PermissionType",
+        "label": "权限类型",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "MENU",
+            "label": "菜单"
+          },
+          {
+            "code": 1,
+            "symbol": "PAGE",
+            "label": "页面"
+          },
+          {
+            "code": 2,
+            "symbol": "ACTION",
+            "label": "操作"
+          }
+        ]
+      },
+      {
+        "name": "TargetType",
+        "label": "操作目标类型",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "USER",
+            "label": "用户"
+          },
+          {
+            "code": 1,
+            "symbol": "ROLE",
+            "label": "角色"
+          },
+          {
+            "code": 2,
+            "symbol": "IMPORT_BATCH",
+            "label": "导入批次"
+          }
+        ]
+      },
+      {
+        "name": "OperationType",
+        "label": "操作类型",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "CREATE",
+            "label": "新增"
+          },
+          {
+            "code": 1,
+            "symbol": "EDIT",
+            "label": "编辑"
+          },
+          {
+            "code": 2,
+            "symbol": "STATUS",
+            "label": "状态变更"
+          },
+          {
+            "code": 3,
+            "symbol": "DELETE",
+            "label": "删除"
+          },
+          {
+            "code": 4,
+            "symbol": "CHANGE_PASSWORD",
+            "label": "本人改密"
+          },
+          {
+            "code": 5,
+            "symbol": "RESET_PASSWORD",
+            "label": "重置密码"
+          },
+          {
+            "code": 6,
+            "symbol": "ASSIGN_ROLE",
+            "label": "分配角色"
+          },
+          {
+            "code": 7,
+            "symbol": "ASSIGN_PERMISSION",
+            "label": "分配权限"
+          },
+          {
+            "code": 8,
+            "symbol": "EXPORT",
+            "label": "数据导出"
+          },
+          {
+            "code": 9,
+            "symbol": "IMPORT",
+            "label": "账单导入"
+          },
+          {
+            "code": 10,
+            "symbol": "CONFIRM",
+            "label": "确认入账"
+          },
+          {
+            "code": 11,
+            "symbol": "CANCEL",
+            "label": "取消批次"
+          }
+        ]
+      }
+    ],
+    "finance": [
+      {
+        "name": "EnableStatus",
+        "label": "启用状态",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "DISABLED",
+            "label": "停用"
+          },
+          {
+            "code": 1,
+            "symbol": "ENABLED",
+            "label": "启用"
+          }
+        ]
+      },
+      {
+        "name": "TransactionType",
+        "label": "交易类型",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "INCOME",
+            "label": "收入"
+          },
+          {
+            "code": 1,
+            "symbol": "EXPENSE",
+            "label": "支出"
+          },
+          {
+            "code": 2,
+            "symbol": "TRANSFER",
+            "label": "转账"
+          },
+          {
+            "code": 3,
+            "symbol": "REFUND",
+            "label": "退款"
+          },
+          {
+            "code": 4,
+            "symbol": "ADJUSTMENT",
+            "label": "账户调整"
+          }
+        ]
+      },
+      {
+        "name": "TransactionSource",
+        "label": "交易来源",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "MANUAL",
+            "label": "手工录入"
+          },
+          {
+            "code": 1,
+            "symbol": "WECHAT",
+            "label": "微信"
+          },
+          {
+            "code": 2,
+            "symbol": "ALIPAY",
+            "label": "支付宝"
+          },
+          {
+            "code": 3,
+            "symbol": "PSBC",
+            "label": "邮储银行"
+          },
+          {
+            "code": 4,
+            "symbol": "CITIC_CREDIT",
+            "label": "中信信用卡"
+          }
+        ]
+      },
+      {
+        "name": "AccountType",
+        "label": "账户类型",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "CASH",
+            "label": "现金"
+          },
+          {
+            "code": 1,
+            "symbol": "BANK",
+            "label": "银行卡"
+          },
+          {
+            "code": 2,
+            "symbol": "E_WALLET",
+            "label": "电子钱包"
+          },
+          {
+            "code": 3,
+            "symbol": "OTHER",
+            "label": "其他"
+          }
+        ]
+      },
+      {
+        "name": "CategoryType",
+        "label": "分类类型",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "INCOME",
+            "label": "收入分类"
+          },
+          {
+            "code": 1,
+            "symbol": "EXPENSE",
+            "label": "支出分类"
+          }
+        ]
+      },
+      {
+        "name": "EntryDirection",
+        "label": "流水方向",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "IN",
+            "label": "流入"
+          },
+          {
+            "code": 1,
+            "symbol": "OUT",
+            "label": "流出"
+          }
+        ]
+      },
+      {
+        "name": "AdjustmentDirection",
+        "label": "调整方向",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "INCREASE",
+            "label": "增加"
+          },
+          {
+            "code": 1,
+            "symbol": "DECREASE",
+            "label": "减少"
+          }
+        ]
+      },
+      {
+        "name": "BudgetScope",
+        "label": "预算范围",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "TOTAL",
+            "label": "月度总预算"
+          },
+          {
+            "code": 1,
+            "symbol": "CATEGORY",
+            "label": "分类预算"
+          }
+        ]
+      },
+      {
+        "name": "BudgetStatus",
+        "label": "预算使用状态",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "NORMAL",
+            "label": "正常"
+          },
+          {
+            "code": 1,
+            "symbol": "NEAR",
+            "label": "接近预算"
+          },
+          {
+            "code": 2,
+            "symbol": "EXCEEDED",
+            "label": "超出预算"
+          }
+        ]
+      }
+    ],
+    "imports": [
+      {
+        "name": "ImportPlatform",
+        "label": "导入平台",
+        "values": [
+          {
+            "code": 1,
+            "symbol": "WECHAT",
+            "label": "微信"
+          },
+          {
+            "code": 2,
+            "symbol": "ALIPAY",
+            "label": "支付宝"
+          },
+          {
+            "code": 3,
+            "symbol": "PSBC",
+            "label": "邮储银行"
+          },
+          {
+            "code": 4,
+            "symbol": "CITIC_CREDIT",
+            "label": "中信信用卡"
+          }
+        ]
+      },
+      {
+        "name": "ImportBatchState",
+        "label": "导入批次状态",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "UPLOADING",
+            "label": "上传中"
+          },
+          {
+            "code": 1,
+            "symbol": "PARSING",
+            "label": "解析中"
+          },
+          {
+            "code": 2,
+            "symbol": "PREVIEW",
+            "label": "待核对"
+          },
+          {
+            "code": 3,
+            "symbol": "COMMITTING",
+            "label": "入账中"
+          },
+          {
+            "code": 4,
+            "symbol": "COMPLETED",
+            "label": "完成"
+          },
+          {
+            "code": 5,
+            "symbol": "PARTIAL",
+            "label": "部分成功"
+          },
+          {
+            "code": 6,
+            "symbol": "FAILED",
+            "label": "失败"
+          },
+          {
+            "code": 7,
+            "symbol": "CANCELLED",
+            "label": "已取消"
+          },
+          {
+            "code": 8,
+            "symbol": "EXPIRED",
+            "label": "已过期"
+          }
+        ]
+      },
+      {
+        "name": "ImportValidationState",
+        "label": "导入条目校验状态",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "READY",
+            "label": "可处理"
+          },
+          {
+            "code": 1,
+            "symbol": "NEEDS_INPUT",
+            "label": "待补充"
+          },
+          {
+            "code": 2,
+            "symbol": "DUPLICATE",
+            "label": "已处理"
+          },
+          {
+            "code": 3,
+            "symbol": "INVALID",
+            "label": "无效"
+          }
+        ]
+      },
+      {
+        "name": "ImportDecision",
+        "label": "导入条目决策",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "IMPORT",
+            "label": "新入账"
+          },
+          {
+            "code": 1,
+            "symbol": "LINK",
+            "label": "关联已有记录"
+          },
+          {
+            "code": 2,
+            "symbol": "SKIP",
+            "label": "跳过"
+          }
+        ]
+      },
+      {
+        "name": "ImportProcessingState",
+        "label": "导入条目处理状态",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "PENDING",
+            "label": "待处理"
+          },
+          {
+            "code": 1,
+            "symbol": "CREATED",
+            "label": "已入账"
+          },
+          {
+            "code": 2,
+            "symbol": "LINKED",
+            "label": "已关联"
+          },
+          {
+            "code": 3,
+            "symbol": "SKIPPED",
+            "label": "已跳过"
+          },
+          {
+            "code": 4,
+            "symbol": "FAILED",
+            "label": "失败"
+          }
+        ]
+      },
+      {
+        "name": "SourceEventKind",
+        "label": "来源事件类型",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "UNKNOWN",
+            "label": "未识别"
+          },
+          {
+            "code": 1,
+            "symbol": "PAYMENT",
+            "label": "支付"
+          },
+          {
+            "code": 2,
+            "symbol": "REFUND",
+            "label": "退款"
+          },
+          {
+            "code": 3,
+            "symbol": "TRANSFER",
+            "label": "转账"
+          }
+        ]
+      },
+      {
+        "name": "SourceTransactionStatus",
+        "label": "来源交易状态",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "UNKNOWN",
+            "label": "未识别"
+          },
+          {
+            "code": 1,
+            "symbol": "SUCCEEDED",
+            "label": "成功"
+          },
+          {
+            "code": 2,
+            "symbol": "REFUNDED",
+            "label": "已退款"
+          },
+          {
+            "code": 3,
+            "symbol": "CLOSED",
+            "label": "已关闭"
+          },
+          {
+            "code": 4,
+            "symbol": "FAILED",
+            "label": "失败"
+          },
+          {
+            "code": 5,
+            "symbol": "PENDING",
+            "label": "待确认"
+          },
+          {
+            "code": 6,
+            "symbol": "PARTIALLY_REFUNDED",
+            "label": "部分退款"
+          }
+        ]
+      },
+      {
+        "name": "SourceRegistryState",
+        "label": "来源登记状态",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "ACTIVE",
+            "label": "有效"
+          },
+          {
+            "code": 1,
+            "symbol": "SOFT_DELETED",
+            "label": "软删除"
+          },
+          {
+            "code": 2,
+            "symbol": "TOMBSTONE",
+            "label": "墓碑"
+          }
+        ]
+      },
+      {
+        "name": "ImportOperationKind",
+        "label": "导入操作类型",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "UPLOAD",
+            "label": "上传"
+          },
+          {
+            "code": 1,
+            "symbol": "CONFIRM",
+            "label": "确认入账"
+          }
+        ]
+      },
+      {
+        "name": "ImportOperationState",
+        "label": "导入操作状态",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "QUEUED",
+            "label": "排队"
+          },
+          {
+            "code": 1,
+            "symbol": "RUNNING",
+            "label": "执行中"
+          },
+          {
+            "code": 2,
+            "symbol": "SUCCEEDED",
+            "label": "成功"
+          },
+          {
+            "code": 3,
+            "symbol": "PARTIAL",
+            "label": "部分成功"
+          },
+          {
+            "code": 4,
+            "symbol": "FAILED",
+            "label": "失败"
+          }
+        ]
+      },
+      {
+        "name": "BatchItemOutcome",
+        "label": "批量条目结果",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "SUCCEEDED",
+            "label": "成功"
+          },
+          {
+            "code": 1,
+            "symbol": "FAILED",
+            "label": "失败"
+          },
+          {
+            "code": 2,
+            "symbol": "UNPROCESSED",
+            "label": "尚未处理"
+          }
+        ]
+      },
+      {
+        "name": "DuplicateReviewResolution",
+        "label": "疑似重复核对结论",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "UNREVIEWED",
+            "label": "未核对"
+          },
+          {
+            "code": 1,
+            "symbol": "DISTINCT_CONFIRMED",
+            "label": "核对为不同交易"
+          }
+        ]
+      }
+    ],
+    "privacy": [
+      {
+        "name": "PrivacyMigrationState",
+        "label": "隐私迁移阶段",
+        "values": [
+          {
+            "code": 0,
+            "symbol": "PREPARED",
+            "label": "准备"
+          },
+          {
+            "code": 1,
+            "symbol": "BACKFILLED",
+            "label": "已回填"
+          },
+          {
+            "code": 2,
+            "symbol": "SWITCHED",
+            "label": "已切换"
+          },
+          {
+            "code": 3,
+            "symbol": "CLEANUP_APPROVED",
+            "label": "准许清理"
+          }
+        ]
+      }
+    ]
+  }
+}

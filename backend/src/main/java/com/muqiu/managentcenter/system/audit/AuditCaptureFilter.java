@@ -1,8 +1,8 @@
 package com.muqiu.managentcenter.system.audit;
 
 import com.muqiu.managentcenter.common.ErrorCode;
-import com.muqiu.managentcenter.system.enums.OperationType;
-import com.muqiu.managentcenter.system.enums.TargetType;
+import com.muqiu.managentcenter.common.enums.system.OperationType;
+import com.muqiu.managentcenter.common.enums.system.TargetType;
 import com.muqiu.managentcenter.system.service.AuditRecordWriter;
 
 import jakarta.servlet.*;
@@ -45,6 +45,50 @@ public class AuditCaptureFilter extends OncePerRequestFilter {
             context.module = "user"; context.feature = "新增用户"; context.operationType = OperationType.CREATE.code(); context.targetType = TargetType.USER.code(); context.path = path;
         } else if (method.equals("POST") && path.equals("/api/roles")) {
             context.module = "role"; context.feature = "新增角色"; context.operationType = OperationType.CREATE.code(); context.targetType = TargetType.ROLE.code(); context.path = path;
+        } else if (path.startsWith("/api/finance/imports/")
+                || path.equals("/api/finance/imports/batches")) {
+            // 导入审计只记本地批次标识、功能与结果，不记文件名、来源编号或原始行。
+            context.module = "finance-import";
+            context.targetType = TargetType.IMPORT_BATCH.code();
+            var batchMatch = java.util.regex.Pattern.compile(
+                    "^/api/finance/imports/batches/([1-9][0-9]*)(?:/(confirm|cancel|items))?.*$").matcher(path);
+            boolean known = true;
+            if (method.equals("POST") && path.equals("/api/finance/imports/batches")) {
+                context.feature = "上传账单并解析";
+                context.operationType = OperationType.IMPORT.code();
+            } else if (method.equals("POST") && batchMatch.matches() && "confirm".equals(batchMatch.group(2))) {
+                context.feature = "确认账单入账";
+                context.operationType = OperationType.CONFIRM.code();
+            } else if (method.equals("POST") && batchMatch.matches() && "cancel".equals(batchMatch.group(2))) {
+                context.feature = "取消导入批次";
+                context.operationType = OperationType.CANCEL.code();
+            } else if (method.equals("PATCH") && batchMatch.matches() && "items".equals(batchMatch.group(2))) {
+                context.feature = "补充导入映射";
+                context.operationType = OperationType.EDIT.code();
+            } else {
+                known = false;
+            }
+            if (known) {
+                context.path = "/api/finance/imports/batches"
+                        + (batchMatch.matches() ? "/{id}" + (batchMatch.group(2) == null ? "" : "/" + batchMatch.group(2)) : "");
+                if (batchMatch.matches()) context.targetId = Long.parseLong(batchMatch.group(1));
+            } else captured = false;
+        } else if (method.equals("GET") && (path.equals("/api/finance/exports/monthly-summary") || path.equals("/api/finance/exports/monthly-trend"))) {            // 汇总导出属于数据外带操作，仅记录功能与结果，不记录导出内容。
+            context.module = "finance";
+            context.feature = path.endsWith("monthly-summary") ? "导出月度财务汇总" : "导出按月收支趋势";
+            context.operationType = OperationType.EXPORT.code();
+            context.path = path;
+        } else if (method.equals("POST") && path.equals("/api/finance/transactions/maintenance/privacy-gate")) {
+            context.module = "system-privacy";
+            context.feature = "推进隐私迁移 gate";
+            context.operationType = OperationType.EDIT.code();
+            context.path = path;
+        } else if (method.equals("POST") && path.equals("/api/finance/transactions/maintenance/privacy-backfill")) {
+            // 维护操作：只记录功能与结果，不记录回填内容。
+            context.module = "system-privacy";
+            context.feature = "隐私回填";
+            context.operationType = OperationType.EDIT.code();
+            context.path = path;
         } else {
             var match = java.util.regex.Pattern.compile("^/api/(users|roles)/([^/]+)(/(status|password|roles|permissions))?$").matcher(path);
             if (match.matches()) {
@@ -102,3 +146,4 @@ public class AuditCaptureFilter extends OncePerRequestFilter {
         }
     }
 }
+

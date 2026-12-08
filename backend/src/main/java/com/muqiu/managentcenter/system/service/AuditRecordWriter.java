@@ -27,7 +27,7 @@ public class AuditRecordWriter {
         LocalDateTime created = LocalDateTime.now(ZoneOffset.UTC);
         if (context.login) {
             jdbc.update("INSERT INTO sys_login_log(user_id,attempted_username,request_id,occurred_at,result,error_code,failure_reason,client_ip,user_agent,duration_ms,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                context.loginUserId, context.attemptedUsername, context.requestId, occurred, context.committed ? com.muqiu.managentcenter.system.enums.LogResult.SUCCESS.code() : com.muqiu.managentcenter.system.enums.LogResult.FAILURE.code(),
+                context.loginUserId, context.attemptedUsername, context.requestId, occurred, context.committed ? com.muqiu.managentcenter.common.enums.system.LogResult.SUCCESS.code() : com.muqiu.managentcenter.common.enums.system.LogResult.FAILURE.code(),
                 context.committed ? 0 : context.errorCode, reason, context.clientIp, context.userAgent, context.durationMs, created);
         } else {
             String summary;
@@ -35,8 +35,9 @@ public class AuditRecordWriter {
             catch (com.fasterxml.jackson.core.JsonProcessingException failure) { throw new IllegalStateException("审计安全摘要编码失败"); }
             jdbc.update("INSERT INTO sys_operation_log(operator_id,operator_username,operator_display_name,module,feature,operation_type,target_type,target_id,request_method,request_path,summary,request_id,occurred_at,result,error_code,failure_reason,client_ip,user_agent,duration_ms,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 context.operatorId, context.operatorUsername, context.operatorDisplayName, context.module, context.feature, context.operationType, context.targetType, context.targetId,
-                context.method, context.path, summary, context.requestId, occurred, context.committed ? com.muqiu.managentcenter.system.enums.LogResult.SUCCESS.code() : com.muqiu.managentcenter.system.enums.LogResult.FAILURE.code(), context.committed ? 0 : context.errorCode,
+                context.method, context.path, summary, context.requestId, occurred, context.committed ? com.muqiu.managentcenter.common.enums.system.LogResult.SUCCESS.code() : com.muqiu.managentcenter.common.enums.system.LogResult.FAILURE.code(), context.committed ? 0 : context.errorCode,
                 reason, context.clientIp, context.userAgent, context.durationMs, created);
         }
     }
 }
+

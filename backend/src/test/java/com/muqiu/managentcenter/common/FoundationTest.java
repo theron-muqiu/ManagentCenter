@@ -1,10 +1,10 @@
 package com.muqiu.managentcenter.common;
 
 import com.muqiu.managentcenter.system.config.AuthProperties;
-import com.muqiu.managentcenter.system.enums.LogResult;
-import com.muqiu.managentcenter.system.enums.OperationType;
-import com.muqiu.managentcenter.system.enums.PermissionType;
-import com.muqiu.managentcenter.system.enums.UserStatus;
+import com.muqiu.managentcenter.common.enums.system.LogResult;
+import com.muqiu.managentcenter.common.enums.system.OperationType;
+import com.muqiu.managentcenter.common.enums.system.PermissionType;
+import com.muqiu.managentcenter.common.enums.system.UserStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,3 +47,4 @@ class FoundationTest {
         assertThat(PermissionType.ACTION.code()).isEqualTo(2);
     }
 }
+

@@ -1,4 +1,4 @@
-import type { Identity } from './types'
+import type { ApiResponse, Identity } from './types'
 
 const tokenKey = 'rbac.accessToken'
 let token = sessionStorage.getItem(tokenKey)
@@ -24,7 +24,7 @@ export async function request<T>(path: string, method = 'GET', body?: unknown, s
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   } catch { throw new ApiError(50000, '连接失败，请稍后再试') }
-  const data = await response.json().catch(() => ({ code: 50000, message: '服务暂时不可用' }))
+  const data: ApiResponse<T> = await response.json().catch(() => ({ code: 50000, message: '服务暂时不可用', data: null as T }))
   if (data.code === 40101) { setToken(null); window.dispatchEvent(new Event('auth-expired')) }
   if (data.code === 50301) { blocked = true; window.dispatchEvent(new Event('auth-unavailable')) }
   if (syncIdentity && token && (data.code === 0 || data.code === 40301)) await refresh?.()

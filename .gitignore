@@ -1,6 +1,10 @@
+# 构建产物与依赖（不忽略源码、锁文件或构建配置）
 backend/target/
-frontend/node_modules/
+node_modules/
 frontend/dist/
+.pnpm-store/
+.vite/
+*.tsbuildinfo
 .env
 *.log
 .local-test.env
@@ -12,6 +16,8 @@ frontend/dist/
 *.key
 *.p12
 *.jks
+*.pfx
+*.keystore
 
 # IDE、系统及临时文件
 .idea/
@@ -22,10 +28,16 @@ Thumbs.db
 *.tmp
 *.bak
 coverage/
+.nyc_output/
+playwright-report/
+test-results/
+.eslintcache
+.stylelintcache
 __pycache__/
 *.py[cod]
 # Agent 本地配置、技能与执行资料
 .agents/
+.dsh/
 .codex/
 .claude/
 AGENTS.md
@@ -33,3 +45,9 @@ CLAUDE.md
 
 # 本地项目文档
 docs/
+
+# 本地 AI 辅助预设，不参与应用运行；tools 目录下的其他项目工具仍可提交。
+/tools/idea-expander-preset/
+
+# 本机开发密钥与自签证书，禁止入库
+.dev-secrets/

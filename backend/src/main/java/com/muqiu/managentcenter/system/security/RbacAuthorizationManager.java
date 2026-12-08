@@ -30,6 +30,7 @@ public class RbacAuthorizationManager implements AuthorizationManager<RequestAut
         else if (path.equals("/api/role-options") && method.equals("GET")) code = "user:assign-role";
         else if ((path.equals("/api/operation-logs") || path.matches("/api/operation-logs/[^/]+")) && method.equals("GET")) code = "operation-log:query";
         else if ((path.equals("/api/login-logs") || path.matches("/api/login-logs/[^/]+")) && method.equals("GET")) code = "login-log:query";
+        else if (path.startsWith("/api/finance/")) code = "menu:finance";
         return new AuthorizationDecision(code != null && principal.codes().contains(code));
     }
 }

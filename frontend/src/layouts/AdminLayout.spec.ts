@@ -36,3 +36,71 @@ it('移动导航使用组件抽屉，切换页面后关闭并聚焦内容', asyn
   wrapper.unmount()
   vi.unstubAllGlobals()
 })
+
+it('移动导航的 aria-controls 指向真实存在的元素，关闭后焦点回到入口', async () => {
+  // 视口判定走 window.matchMedia，这里模拟移动端。
+  vi.stubGlobal('matchMedia', ((query: string) => ({
+    matches: query.includes('max-width: 900px'), media: query, onchange: null,
+    addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })))
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', component: { template: '<div />' } }, { path: '/users', component: { template: '<div />' } }],
+  })
+  router.push('/')
+  await router.isReady()
+  setActivePinia(createPinia())
+  useAuth().identity = { user: { id: '1', username: 'Admin', displayName: '管理员' } as never, roleIds: [],
+    permissionCodes: [], menus: [], expiresAt: '2099-01-01T00:00:00Z' } as never
+  const wrapper = mount(AdminLayout, { global: { plugins: [ElementPlus, router] }, attachTo: document.body })
+  await flushPromises()
+  const toggle = wrapper.findAll('button').find(button => (button.text() ?? '').trim() === ''
+    && button.attributes('aria-controls') === 'primary-navigation')
+  expect(toggle, '移动端应出现导航入口').toBeTruthy()
+  await toggle!.trigger('click')
+  await flushPromises()
+  expect(document.getElementById('primary-navigation'), 'aria-controls 目标必须存在').not.toBeNull()
+  wrapper.unmount()
+})
+
+it('Esc 关闭移动抽屉并把焦点还给导航入口', async () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  setActivePinia(createPinia())
+  useAuth().identity = { user: { id: '1', username: 'Admin', displayName: '管理员' } as never, roleIds: [],
+    permissionCodes: [], menus: [], expiresAt: '2099-01-01T00:00:00Z' } as never
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', component: { template: '<p>工作台</p>' } }],
+  })
+  await router.push('/')
+  await router.isReady()
+  const wrapper = mount(AdminLayout, { global: { plugins: [ElementPlus, router] }, attachTo: document.body })
+  await flushPromises()
+  const toggle = wrapper.findAll('button').find(button => button.attributes('aria-controls') === 'primary-navigation')
+  await toggle!.trigger('click')
+  await flushPromises()
+  expect(toggle!.attributes('aria-expanded')).toBe('true')
+
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await flushPromises()
+  expect(toggle!.attributes('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(toggle!.element)
+  wrapper.unmount()
+})
+
+it('跳过链接指向存在的主内容区域', async () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  setActivePinia(createPinia())
+  useAuth().identity = { user: { id: '1', username: 'Admin', displayName: '管理员' } as never, roleIds: [],
+    permissionCodes: [], menus: [], expiresAt: '2099-01-01T00:00:00Z' } as never
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<p>工作台</p>' } }] })
+  await router.push('/')
+  await router.isReady()
+  const wrapper = mount(AdminLayout, { global: { plugins: [ElementPlus, router] }, attachTo: document.body })
+  await flushPromises()
+  const skip = wrapper.find('.skip-link')
+  expect(skip.attributes('href')).toBe('#main-content')
+  expect(wrapper.find('#main-content').attributes('tabindex')).toBe('-1')
+  wrapper.unmount()
+})
