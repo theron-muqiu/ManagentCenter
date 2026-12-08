@@ -1,21 +1,39 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   ElButton, ElDatePicker, ElDialog, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox,
   ElOption, ElPagination, ElRadio, ElRadioGroup, ElSelect, ElTable, ElTableColumn, ElTag,
 } from 'element-plus'
 import {
   createAdjustment, createRefund, createTransaction, createTransfer, deleteTransaction, fetchAccounts,
-  fetchCategories, fetchTransaction, fetchTransactions, updateTransaction,
-  transactionTypeLabel, type Account, type CategoryNode, type Page, type Transaction, type TransactionDetail,
+  fetchCategories, fetchTransaction, fetchTransactions, searchTransactions, updateTransaction,
+  transactionTypeLabel, type Account, type CategoryNode, type Transaction, type TransactionDetail,
 } from '../../api/finance'
-import { currentMonth, errorText, formatAmount, formatTime, newRequestId, toIso } from './shared'
+import type { Page } from '../../api/types'
+import { useAuth } from '../../stores/auth'
+import { AMOUNT_RULE_HINT, amountValid, createLatestGuard, currentMonth, errorText, financeRefresh,
+  formatAmount, formatTime, newRequestId, toIso } from './shared'
 
-const month = ref(currentMonth())
-const type = ref<number | undefined>(undefined)
-const accountId = ref('')
+/** 由导入结果面板跳转时指定要打开详情的交易 ID。 */
+const props = defineProps<{ focusTransactionId?: string }>()
+
+/** 筛选与分页写进 URL：刷新或分享后仍保持同一视图。 */
+const route = useRoute()
+const router = useRouter()
+
+function queryNumber(key: string): number | undefined {
+  const value = route.query[key]
+  const parsed = typeof value === 'string' ? Number(value) : NaN
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
+const month = ref(typeof route.query.month === 'string' && /^\d{4}-\d{2}$/.test(route.query.month)
+  ? route.query.month : currentMonth())
+const type = ref<number | undefined>(queryNumber('type'))
+const accountId = ref(typeof route.query.accountId === 'string' ? route.query.accountId : '')
 const keyword = ref('')
-const page = ref(1)
+const page = ref(queryNumber('page') ?? 1)
 const size = ref(20)
 const rows = ref<Transaction[]>([])
 const total = ref(0)
@@ -47,19 +65,67 @@ const categoryOptions = computed(() => {
 const enabledAccounts = computed(() => accounts.value.filter(item => item.status === 1))
 
 /** 读取交易列表。 */
+/** 把当前筛选写回 URL；空值与默认值不写入。 */
+function syncQuery() {
+  const query: Record<string, string> = { ...(route.query as Record<string, string>) }
+  const put = (key: string, value: string | number | undefined) => {
+    if (value === undefined || value === '' ) delete query[key]
+    else query[key] = String(value)
+  }
+  put('month', month.value || undefined)
+  put('type', type.value)
+  put('accountId', accountId.value || undefined)
+  put('page', page.value === 1 ? undefined : page.value)
+  const changed = Object.keys(query).some(key => query[key] !== route.query[key])
+    || Object.keys(route.query).some(key => query[key] === undefined)
+  if (changed) void router.replace({ query })
+}
+
+/** 旧响应防回盖：只接受最后一次加载结果。 */
+const latest = createLatestGuard()
+
+// 撤权后立即清空已加载数据，避免权限收回后仍能看到旧列表。
+const auth = useAuth()
+watch(() => auth.can('menu:finance'), allowed => {
+  if (!allowed) {
+    rows.value = []
+    total.value = 0
+    dialogVisible.value = false
+    message.value = '当前账号已无记账权限，请刷新权限或联系管理员'
+  }
+})
+
+/** 编辑前的展示值（可能是脱敏值）：未改动时不提交，避免把脱敏值当原文写回。 */
+const editOriginal = ref<{ merchant: string; remark: string }>({ merchant: '', remark: '' })
+
+/** 隐私字段提交值：未改动→不传（后端保留）；清空→null；改动→新值。 */
+function privateField(next: string, original: string): string | null | undefined {
+  if (next === original) return undefined
+  return next === '' ? null : next
+}
+
 async function load() {
+  syncQuery()
+  const token = latest.pick()
   busy.value = true
   message.value = ''
   try {
-    const data: Page<Transaction> = await fetchTransactions({
-      month: month.value, type: type.value, accountId: accountId.value, keyword: keyword.value, page: page.value, size: size.value,
-    })
+    // 关键字走显式检索（POST），由服务端解密后匹配；无关键字仍用普通列表。
+    const data: Page<Transaction> = keyword.value
+      ? await searchTransactions({
+        month: month.value, type: type.value, accountId: accountId.value, keyword: keyword.value,
+        page: page.value, size: size.value,
+      })
+      : await fetchTransactions({
+        month: month.value, type: type.value, accountId: accountId.value, page: page.value, size: size.value,
+      })
+    if (!latest.isLatest(token)) return
     rows.value = data.items
     total.value = data.total
   } catch (error) {
     message.value = errorText(error)
   } finally {
-    busy.value = false
+    if (latest.isLatest(token)) busy.value = false
   }
 }
 
@@ -94,11 +160,17 @@ async function openEdit(raw: unknown) {
     direction: row.type === 4 ? (row.fromAccountId ? 1 : 0) : 1,
     occurredAt: new Date(row.occurredAt), merchant: row.merchant ?? '', remark: row.remark ?? '',
   })
+  editOriginal.value = { merchant: row.merchant ?? '', remark: row.remark ?? '' }
   dialogVisible.value = true
 }
 
 /** 提交新增或修改。 */
 async function submit() {
+  // 与后端一致的金额规则：前端只做即时提示，后端仍是最终依据。
+  if (!amountValid(form.amount)) {
+    message.value = AMOUNT_RULE_HINT
+    return
+  }
   submitBusy.value = true
   message.value = ''
   try {
@@ -111,7 +183,9 @@ async function submit() {
         toAccountId: form.type === 0 || form.type === 2 || form.type === 3 ? (form.type === 0 ? form.accountId : form.toAccountId)
           : form.type === 4 && form.direction === 0 ? form.accountId : null,
         relatedTransactionId: form.type === 3 ? form.relatedTransactionId : null,
-        occurredAt: toIso(form.occurredAt), merchant: form.merchant || null, remark: form.remark || null,
+        occurredAt: toIso(form.occurredAt),
+        merchant: privateField(form.merchant, editOriginal.value.merchant),
+        remark: privateField(form.remark, editOriginal.value.remark),
       })
     } else {
       const requestId = newRequestId()
@@ -148,14 +222,22 @@ async function submit() {
 
 /** 打开详情。 */
 async function openDetail(raw: unknown) {
-  const row = raw as Transaction
+  await openDetailById((raw as Transaction).id)
+}
+
+/** 按 ID 打开详情；来源不明的 ID 仍由后端校验归属。 */
+async function openDetailById(id: string) {
   try {
-    detail.value = await fetchTransaction(row.id)
+    detail.value = await fetchTransaction(id)
     detailVisible.value = true
   } catch (error) {
     message.value = errorText(error)
   }
 }
+
+watch(() => props.focusTransactionId, id => {
+  if (id) void openDetailById(id)
+})
 
 /** 删除交易，需二次确认。 */
 async function remove(raw: unknown) {
@@ -178,6 +260,11 @@ onMounted(async () => {
   await loadOptions()
   await load()
 })
+
+// 导入入账或手工写账后重新加载本分区。
+onUnmounted(financeRefresh.on(topic => {
+  if (topic === 'transactions' || topic === 'accounts') void load()
+}))
 </script>
 
 <template>

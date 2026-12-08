@@ -1,7 +1,7 @@
 package com.muqiu.managentcenter.finance.service;
 
-import com.muqiu.managentcenter.finance.enums.AdjustmentDirection;
-import com.muqiu.managentcenter.finance.enums.EntryDirection;
+import com.muqiu.managentcenter.common.enums.finance.AdjustmentDirection;
+import com.muqiu.managentcenter.common.enums.finance.EntryDirection;
 import com.muqiu.managentcenter.finance.repository.FinanceEntryRepository.EntryDraft;
 
 import java.math.BigDecimal;
@@ -38,3 +38,4 @@ public class TransactionEntryBuilder {
                 direction == AdjustmentDirection.INCREASE ? EntryDirection.IN.code() : EntryDirection.OUT.code(), amount));
     }
 }
+

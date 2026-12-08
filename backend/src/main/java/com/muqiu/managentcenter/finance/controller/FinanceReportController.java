@@ -6,6 +6,7 @@ import com.muqiu.managentcenter.finance.vo.AccountAnalysisView;
 import com.muqiu.managentcenter.finance.vo.CategoryStatResult;
 import com.muqiu.managentcenter.finance.vo.DashboardView;
 import com.muqiu.managentcenter.finance.vo.MonthSummaryView;
+import com.muqiu.managentcenter.finance.vo.StatsPanelView;
 import com.muqiu.managentcenter.finance.vo.TrendView;
 import com.muqiu.managentcenter.finance.vo.YearlyReportView;
 
@@ -76,5 +77,17 @@ public class FinanceReportController {
             @jakarta.validation.constraints.Min(2000) @jakarta.validation.constraints.Max(2999) Integer year) {
         log.info("[记账] 年度报告 year={}", year);
         return ApiResponse.success(service.yearly(year));
+    }
+
+    /** 统计面板统一聚合接口：钱包走马灯、多粒度折线、支出分类 TOP10 条形图与全类型饼图、高额 TOP10 记录。 */
+    @GetMapping("/stats/panel")
+    public ApiResponse<StatsPanelView> statsPanel(
+            @RequestParam(required = false) @Size(max = 10) String from,
+            @RequestParam(required = false) @Size(max = 10) String to,
+            @RequestParam(required = false) @Size(max = 8) String granularity,
+            @RequestParam(required = false) @Size(max = 8) String categoryLevel) {
+        log.info("[记账] 统计面板 from={} to={} granularity={} categoryLevel={}",
+                from, to, granularity, categoryLevel);
+        return ApiResponse.success(service.statsPanel(from, to, granularity, categoryLevel));
     }
 }

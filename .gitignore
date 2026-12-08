@@ -48,3 +48,6 @@ docs/
 
 # 本地 AI 辅助预设，不参与应用运行；tools 目录下的其他项目工具仍可提交。
 /tools/idea-expander-preset/
+
+# 本机开发密钥与自签证书，禁止入库
+.dev-secrets/

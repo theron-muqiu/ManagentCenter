@@ -24,7 +24,46 @@ public class FinanceAccountRepository {
     private final JdbcTemplate jdbc;
 
     /** 注入数据库访问。 */
-    public FinanceAccountRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+        /** 隐私解密；测试可直接用单参构造（仅读历史明文）。 */
+    private final com.muqiu.managentcenter.common.privacy.PrivacyCipher cipher;
+
+    /** 生产注入：解密密文备注。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public FinanceAccountRepository(JdbcTemplate jdbc,
+            com.muqiu.managentcenter.common.privacy.PrivacyCipher cipher) {
+        this.jdbc = jdbc;
+        this.cipher = cipher;
+    }
+
+    /** 单参构造：不做解密（历史明文或无需备注的测试）。 */
+    public FinanceAccountRepository(JdbcTemplate jdbc) {
+        this(jdbc, null);
+    }
+
+    /** 名称 AAD：绑定账本，跨账本不可解。 */
+    public static String nameAad(long bookId) {
+        return bookId + "|account|name";
+    }
+
+    /** 读取名称：有密文先解密，否则回退历史明文。 */
+    private String decryptName(java.sql.ResultSet row) throws java.sql.SQLException {
+        byte[] cipherBytes = row.getBytes("name_cipher");
+        if (cipher == null || cipherBytes == null || cipherBytes.length == 0) return row.getString("name");
+        return cipher.decrypt(cipherBytes, nameAad(row.getLong("book_id")));
+    }
+
+    /** 备注 AAD：绑定账本与账户，跨账本不可解。 */
+    public static String remarkAad(long bookId, long accountId) {
+        return bookId + "|account|" + accountId + "|remark";
+    }
+
+    /** 读取备注：有密文先解密，否则回退明文；无解密器时只读明文。 */
+    private String decryptRemark(java.sql.ResultSet row) throws java.sql.SQLException {
+        String legacy = row.getString("remark");
+        byte[] cipherBytes = row.getBytes("remark_cipher");
+        if (cipher == null || cipherBytes == null || cipherBytes.length == 0) return legacy;
+        return cipher.decrypt(cipherBytes, remarkAad(row.getLong("book_id"), row.getLong("id")));
+    }
 
     /** 账户读取结果。 */
     public record AccountRow(long id, String name, int accountType, BigDecimal openingBalance,
@@ -52,40 +91,47 @@ public class FinanceAccountRepository {
     }
 
     /** 新增账户并返回主键。 */
-    public long insert(long bookId, String name, int accountType, BigDecimal openingBalance, LocalDateTime openingBalanceAt,
-            String icon, String color, int sortOrder, String remark) {
+    public long insert(long bookId, byte[] nameCipher, byte[] nameHmac, int accountType, BigDecimal openingBalance,
+            LocalDateTime openingBalanceAt,
+            String icon, String color, int sortOrder, byte[] remarkCipher) {
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         GeneratedKeyHolder key = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             var statement = connection.prepareStatement("""
-                    INSERT INTO finance_account(book_id,name,account_type,opening_balance,opening_balance_at,icon,color,
-                        sort_order,remark,status,version,created_at,updated_at)
-                    VALUES(?,?,?,?,?,?,?,?,?,1,0,?,?)
+                    INSERT INTO finance_account(book_id,name,name_cipher,name_hmac,account_type,opening_balance,
+                        opening_balance_at,icon,color,
+                        sort_order,remark,status,version,created_at,updated_at,remark_cipher)
+                    VALUES(?,NULL,?,?,?,?,?,?,?,?,NULL,1,0,?,?,?)
                     """, Statement.RETURN_GENERATED_KEYS);
             statement.setLong(1, bookId);
-            statement.setString(2, name);
-            statement.setInt(3, accountType);
-            statement.setBigDecimal(4, openingBalance);
-            statement.setObject(5, openingBalanceAt);
-            statement.setString(6, icon);
-            statement.setString(7, color);
-            statement.setInt(8, sortOrder);
-            statement.setString(9, remark);
+            statement.setBytes(2, nameCipher);
+            statement.setBytes(3, nameHmac);
+            statement.setInt(4, accountType);
+            statement.setBigDecimal(5, openingBalance);
+            statement.setObject(6, openingBalanceAt);
+            statement.setString(7, icon);
+            statement.setString(8, color);
+            statement.setInt(9, sortOrder);
             statement.setObject(10, now);
             statement.setObject(11, now);
+            statement.setBytes(12, remarkCipher);
             return statement;
         }, key);
         return java.util.Objects.requireNonNull(key.getKey()).longValue();
     }
 
     /** 带版本条件更新账户资料，返回影响行数。 */
-    public int updateWithVersion(long bookId, long id, long version, String name, int accountType,
-            BigDecimal openingBalance, LocalDateTime openingBalanceAt, String icon, String color, int sortOrder, String remark) {
+    public int updateWithVersion(long bookId, long id, long version, byte[] nameCipher, byte[] nameHmac,
+            int accountType,
+            BigDecimal openingBalance, LocalDateTime openingBalanceAt, String icon, String color, int sortOrder,
+            byte[] remarkCipher) {
         return jdbc.update("""
-                UPDATE finance_account SET name=?,account_type=?,opening_balance=?,opening_balance_at=?,icon=?,color=?,
-                    sort_order=?,remark=?,version=version+1,updated_at=?
+                UPDATE finance_account SET name=NULL,name_cipher=?,name_hmac=?,account_type=?,opening_balance=?,
+                    opening_balance_at=?,icon=?,color=?,sort_order=?,remark=NULL,remark_cipher=?,
+                    version=version+1,updated_at=?
                 WHERE book_id=? AND id=? AND version=?
-                """, name, accountType, openingBalance, openingBalanceAt, icon, color, sortOrder, remark,
+                """, nameCipher, nameHmac, accountType, openingBalance, openingBalanceAt, icon, color, sortOrder,
+                remarkCipher,
                 LocalDateTime.now(ZoneOffset.UTC), bookId, id, version);
     }
 
@@ -139,6 +185,12 @@ public class FinanceAccountRepository {
                 since, bookId, accountId);
     }
 
+    /** 插入后补写备注密文（AAD 依赖账户 ID）。 */
+    public int updateRemarkCipher(long bookId, long accountId, byte[] remarkCipher) {
+        return jdbc.update("UPDATE finance_account SET remark_cipher=? WHERE book_id=? AND id=?",
+                remarkCipher, bookId, accountId);
+    }
+
     /** 按当前值为账户加行锁，返回版本号；不存在时返回 null。 */
     public Long lockVersion(long bookId, long id) {
         List<Long> rows = jdbc.queryForList(
@@ -148,9 +200,10 @@ public class FinanceAccountRepository {
 
     /** 映射账户行。 */
     private AccountRow map(java.sql.ResultSet row) throws java.sql.SQLException {
-        return new AccountRow(row.getLong("id"), row.getString("name"), row.getInt("account_type"),
+        return new AccountRow(row.getLong("id"), decryptName(row), row.getInt("account_type"),
                 row.getBigDecimal("opening_balance"), row.getObject("opening_balance_at", LocalDateTime.class),
-                row.getString("icon"), row.getString("color"), row.getInt("sort_order"), row.getString("remark"),
+                row.getString("icon"), row.getString("color"), row.getInt("sort_order"),
+                decryptRemark(row),
                 row.getInt("status"), row.getLong("version"), row.getBigDecimal("current_balance"));
     }
 }

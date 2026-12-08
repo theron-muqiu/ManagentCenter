@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import {
   ElButton, ElDatePicker, ElDialog, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox,
   ElOption, ElPagination, ElRadio, ElRadioGroup, ElSelect, ElTable, ElTableColumn, ElTag,
@@ -8,7 +8,9 @@ import {
   changeAccountStatus, createAccount, createAdjustment, deleteAccount, fetchAccountEntries, fetchAccounts,
   updateAccount, accountTypeLabel, type Account, type AccountEntry,
 } from '../../api/finance'
-import { errorText, formatAmount, formatTime, newRequestId, toIso } from './shared'
+import { useAuth } from '../../stores/auth'
+import { AMOUNT_RULE_HINT, amountValid, createLatestGuard, errorText, financeRefresh, formatAmount,
+  formatTime, newRequestId, toIso } from './shared'
 
 const rows = ref<Account[]>([])
 const busy = ref(false)
@@ -31,15 +33,30 @@ const form = reactive({
 })
 
 /** 读取账户列表。 */
+/** 旧响应防回盖：只接受最后一次加载结果。 */
+const latest = createLatestGuard()
+
+// 撤权后立即清空账户列表与余额展示。
+const auth = useAuth()
+watch(() => auth.can('menu:finance'), allowed => {
+  if (!allowed) {
+    rows.value = []
+    message.value = '当前账号已无记账权限，请刷新权限或联系管理员'
+  }
+})
+
 async function load() {
+  const token = latest.pick()
   busy.value = true
   message.value = ''
   try {
-    rows.value = await fetchAccounts()
+    const data = await fetchAccounts()
+    if (!latest.isLatest(token)) return
+    rows.value = data
   } catch (error) {
     message.value = errorText(error)
   } finally {
-    busy.value = false
+    if (latest.isLatest(token)) busy.value = false
   }
 }
 
@@ -65,8 +82,17 @@ function openEdit(raw: unknown) {
   dialogVisible.value = true
 }
 
+/** 期初余额允许 0 与负数，但仍需两位小数以内的合法数字。 */
+function openingBalanceValid(): boolean {
+  return /^-?\d{1,12}(\.\d{1,2})?$/.test(String(form.openingBalance).trim())
+}
+
 /** 保存账户资料。 */
 async function submit() {
+  if (!openingBalanceValid()) {
+    message.value = '期初余额需为数字，最多两位小数'
+    return
+  }
   submitBusy.value = true
   message.value = ''
   try {
@@ -141,6 +167,10 @@ function openAdjust(raw: unknown) {
 /** 提交余额调整。 */
 async function submitAdjust() {
   if (!adjustTarget.value) return
+  if (!amountValid(adjustForm.amount)) {
+    message.value = AMOUNT_RULE_HINT
+    return
+  }
   try {
     await createAdjustment(adjustTarget.value.id, {
       requestId: newRequestId(), direction: adjustForm.direction, amount: adjustForm.amount,
@@ -155,6 +185,11 @@ async function submitAdjust() {
 }
 
 onMounted(load)
+
+// 交易或导入入账后账户余额会变化，需要重新加载。
+onUnmounted(financeRefresh.on(topic => {
+  if (topic === 'accounts' || topic === 'transactions') void load()
+}))
 </script>
 
 <template>
@@ -165,17 +200,17 @@ onMounted(load)
     </header>
     <p v-if="message" class="finance-error" role="alert">{{ message }}</p>
     <el-table :data="rows" size="small" empty-text="暂无账户，请先新增账户" v-loading="busy">
-      <el-table-column prop="name" label="账户" min-width="130" />
-      <el-table-column label="类型" width="110"><template #default="{ row: row }">{{ accountTypeLabel[row.accountType] }}</template></el-table-column>
-      <el-table-column label="初始余额" min-width="110"><template #default="{ row: row }">{{ formatAmount(row.openingBalance) }}</template></el-table-column>
-      <el-table-column label="当前余额" min-width="110"><template #default="{ row: row }">{{ formatAmount(row.currentBalance) }}</template></el-table-column>
-      <el-table-column label="状态" width="90">
+      <el-table-column prop="name" label="账户" min-width="110" />
+      <el-table-column label="类型" width="84"><template #default="{ row: row }">{{ accountTypeLabel[row.accountType] }}</template></el-table-column>
+      <el-table-column label="初始余额" min-width="96"><template #default="{ row: row }">{{ formatAmount(row.openingBalance) }}</template></el-table-column>
+      <el-table-column label="当前余额" min-width="96"><template #default="{ row: row }">{{ formatAmount(row.currentBalance) }}</template></el-table-column>
+      <el-table-column label="状态" width="74">
         <template #default="{ row: row }">
           <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">{{ row.status === 1 ? '启用' : '停用' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="remark" label="备注" min-width="120" />
-      <el-table-column label="操作" width="290" fixed="right">
+      <el-table-column prop="remark" label="备注" min-width="90" show-overflow-tooltip />
+      <el-table-column label="操作" width="215">
         <template #default="{ row: row }">
           <el-button link @click="openEntries(row)">流水</el-button>
           <el-button link @click="openAdjust(row)">调整</el-button>

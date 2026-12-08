@@ -9,7 +9,7 @@ import com.muqiu.managentcenter.system.dto.StatusRequest;
 import com.muqiu.managentcenter.system.dto.UpdateUserRequest;
 import com.muqiu.managentcenter.system.dto.UserRolesRequest;
 import com.muqiu.managentcenter.system.entity.UserAccount;
-import com.muqiu.managentcenter.system.enums.UserStatus;
+import com.muqiu.managentcenter.common.enums.system.UserStatus;
 import com.muqiu.managentcenter.system.repository.UserRepository;
 import com.muqiu.managentcenter.system.vo.UserRoles;
 import com.muqiu.managentcenter.system.vo.UserView;
@@ -30,8 +30,16 @@ public class UserService {
     /** 数据访问。 */ private final JdbcTemplate jdbc;
     /** 用户行锁与公开视图。 */ private final UserRepository users;
     /** 密码编码。 */ private final PasswordEncoder encoder;
+    /** 隐私加密：联系方式写入密文列。 */
+    private final com.muqiu.managentcenter.common.privacy.PrivacyCipher cipher;
     /** 注入用户业务依赖。 */
-    public UserService(JdbcTemplate jdbc, UserRepository users, PasswordEncoder encoder) { this.jdbc = jdbc; this.users = users; this.encoder = encoder; }
+    public UserService(JdbcTemplate jdbc, UserRepository users, PasswordEncoder encoder,
+            com.muqiu.managentcenter.common.privacy.PrivacyCipher cipher) {
+        this.jdbc = jdbc;
+        this.users = users;
+        this.encoder = encoder;
+        this.cipher = cipher;
+    }
 
     /** 参数化字面包含查询，分页与总数共享事务快照。 */
     @Transactional(readOnly=true)
@@ -59,14 +67,24 @@ public class UserService {
         if (!request.username().equals(request.username().strip())) throw new ApiException(ErrorCode.INVALID_INPUT);
         var key = new GeneratedKeyHolder();
         jdbc.update(connection -> {
-            var statement = connection.prepareStatement("INSERT INTO sys_user(username,display_name,password_hash,status,is_super_admin,phone,email,version,auth_version,created_at,updated_at) VALUES(?,?,?,1,0,?,?,0,0,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))", java.sql.Statement.RETURN_GENERATED_KEYS);
+            var statement = connection.prepareStatement("INSERT INTO sys_user(username,display_name,password_hash,status,is_super_admin,phone,email,version,auth_version,created_at,updated_at,phone_cipher,email_cipher) VALUES(?,?,?,1,0,NULL,NULL,0,0,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),?,?)", java.sql.Statement.RETURN_GENERATED_KEYS);
             statement.setString(1, request.username()); statement.setString(2, request.displayName()); statement.setString(3, encoder.encode(request.password()));
-            statement.setString(4, request.phone()); statement.setString(5, request.email()); return statement;
+            // 联系方式只落密文，明文列留空。
+            statement.setBytes(4, encryptContact(request.username(), "phone", request.phone()));
+            statement.setBytes(5, encryptContact(request.username(), "email", request.email()));
+            return statement;
         }, key);
         long id = java.util.Objects.requireNonNull(key.getKey()).longValue();
         log.info("[用户管理] 新增用户待提交 userId={}", id);
         com.muqiu.managentcenter.system.audit.AuditOutcome.committed(id);
         return users.view(id);
+    }
+
+    /** 联系方式加密：空值返回 null，库中不留明文。 */
+    private byte[] encryptContact(String username, String field, String value) {
+        if (value == null || value.isBlank()) return null;
+        return cipher.encrypt(value.strip(), com.muqiu.managentcenter.system.repository.UserRepository.aad(
+                username, field));
     }
 
     /** 锁行校验版本后整体替换可编辑资料。 */
@@ -75,8 +93,10 @@ public class UserService {
         long version = Long.parseLong(request.version());
         UserAccount current = users.lockById(id);
         if (current.version() != version) throw new ApiException(ErrorCode.CONFLICT);
-        int changed = jdbc.update("UPDATE sys_user SET display_name=?,phone=?,email=?,version=version+1,updated_at=UTC_TIMESTAMP(3) WHERE id=? AND version=?",
-                request.displayName(), request.phone(), request.email(), id, version);
+        int changed = jdbc.update("UPDATE sys_user SET display_name=?,phone=NULL,email=NULL,phone_cipher=?,"
+                        + "email_cipher=?,version=version+1,updated_at=UTC_TIMESTAMP(3) WHERE id=? AND version=?",
+                request.displayName(), encryptContact(current.username(), "phone", request.phone()),
+                encryptContact(current.username(), "email", request.email()), id, version);
         if (changed != 1) throw new ApiException(ErrorCode.CONFLICT);
         log.info("[用户管理] 资料更新待提交 userId={} version={}", id, version);
         com.muqiu.managentcenter.system.audit.AuditOutcome.committed(id);
@@ -147,3 +167,4 @@ public class UserService {
         return new UserRoles(Long.toString(id), Long.toString(version + 1), desired.stream().map(Object::toString).toList());
     }
 }
+

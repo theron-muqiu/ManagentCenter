@@ -13,6 +13,7 @@ public record CreateTransactionRequest(
         /** 金额，两位小数。 */ @NotBlank @Size(max = 20) String amount,
         /** 分类 ID。 */ @NotBlank @Size(max = 19) String categoryId,
         /** 账户 ID，收入为转入账户、支出为转出账户。 */ @NotBlank @Size(max = 19) String accountId,
+        /** 支付渠道 ID。 */ @NotBlank @Size(max = 19) String channelId,
         /** 交易时间，UTC ISO 8601。 */ @NotBlank @Size(max = 40) String occurredAt,
-        /** 商户。 */ @Size(max = 128) String merchant,
-        /** 备注。 */ @Size(max = 200) String remark) {}
+        /** 商户（非必填）。 */ @Size(max = 128) String merchant,
+        /** 备注（非必填）。 */ @Size(max = 200) String remark) {}

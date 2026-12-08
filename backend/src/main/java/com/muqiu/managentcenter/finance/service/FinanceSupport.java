@@ -17,6 +17,8 @@ import java.time.format.DateTimeParseException;
 public final class FinanceSupport {
     /** 单笔金额上限，沿用需求确认口径。 */
     public static final BigDecimal MAX_AMOUNT = new BigDecimal("999999.99");
+    /** 期初余额绝对值上限（支持负数）。 */
+    public static final BigDecimal MAX_OPENING_BALANCE = new BigDecimal("99999999.99");
     /** 商户长度上限。 */
     public static final int MERCHANT_MAX_LENGTH = 128;
     /** 备注长度上限。 */
@@ -39,10 +41,10 @@ public final class FinanceSupport {
         return requireAmount(raw);
     }
 
-    /** 解析并校验账户初始余额：两位小数、不小于 0。 */
+    /** 解析并校验钱包期初余额：两位小数、允许为 0 或负数（绝对值不超过上限）。 */
     public static BigDecimal requireOpeningBalance(String raw) {
         BigDecimal value = parseDecimal(raw, ErrorCode.AMOUNT_INVALID);
-        if (value.signum() < 0) throw new ApiException(ErrorCode.AMOUNT_INVALID);
+        if (value.abs().compareTo(MAX_OPENING_BALANCE) > 0) throw new ApiException(ErrorCode.AMOUNT_INVALID);
         return value;
     }
 
@@ -90,6 +92,16 @@ public final class FinanceSupport {
         String value = raw.strip();
         if (value.isEmpty()) return null;
         if (value.codePointCount(0, value.length()) > maxLength) throw new ApiException(ErrorCode.INVALID_INPUT);
+        return value;
+    }
+
+    /** 服务端脱敏占位字符：出现即判定为“想把脱敏值写回”，必须拒绝。 */
+    public static final char MASK_CHAR = '*';
+
+    /** 可选隐私文本：拒绝脱敏占位，避免把展示值当原文回写。 */
+    public static String optionalPrivateText(String raw, int maxLength) {
+        String value = optionalText(raw, maxLength);
+        if (value != null && value.indexOf(MASK_CHAR) >= 0) throw new ApiException(ErrorCode.INVALID_INPUT);
         return value;
     }
 

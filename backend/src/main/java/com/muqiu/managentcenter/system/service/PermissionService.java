@@ -1,7 +1,7 @@
 package com.muqiu.managentcenter.system.service;
 
 import com.muqiu.managentcenter.system.entity.PermissionRow;
-import com.muqiu.managentcenter.system.enums.PermissionType;
+import com.muqiu.managentcenter.common.enums.system.PermissionType;
 import com.muqiu.managentcenter.system.repository.PermissionRepository;
 import com.muqiu.managentcenter.system.vo.MenuNode;
 import com.muqiu.managentcenter.system.vo.PermissionNode;
@@ -48,3 +48,4 @@ public class PermissionService {
         return result;
     }
 }
+

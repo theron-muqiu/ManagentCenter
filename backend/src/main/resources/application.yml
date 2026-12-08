@@ -1,4 +1,12 @@
 spring:
+  servlet:
+    multipart:
+      # 显式字节值，与前端提示/代理一致：文件本体 20,971,520 字节，总请求 22,020,096。
+      max-file-size: 20971520B
+      max-request-size: 22020096B
+      # 阈值等于文件上限：上限内的文件全部留在内存解析，不落明文临时盘；
+      # 超过上限的请求在容器层直接被拒绝（413），也不会落盘。
+      file-size-threshold: 20971520B
   application:
     name: managent-center
   datasource:

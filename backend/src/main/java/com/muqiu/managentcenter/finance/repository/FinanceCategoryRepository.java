@@ -1,8 +1,8 @@
 package com.muqiu.managentcenter.finance.repository;
 
 import com.muqiu.managentcenter.finance.constants.FinanceCategoryDefaults;
-import com.muqiu.managentcenter.finance.enums.CategoryType;
-import com.muqiu.managentcenter.finance.enums.EnableStatus;
+import com.muqiu.managentcenter.common.enums.finance.CategoryType;
+import com.muqiu.managentcenter.common.enums.finance.EnableStatus;
 
 import java.sql.Statement;
 import java.time.LocalDateTime;
@@ -157,3 +157,4 @@ public class FinanceCategoryRepository {
         return java.util.Objects.requireNonNull(key.getKey()).longValue();
     }
 }
+

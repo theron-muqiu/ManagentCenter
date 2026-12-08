@@ -3,7 +3,7 @@ package com.muqiu.managentcenter.system.init;
 import com.muqiu.managentcenter.common.PasswordValidator;
 import com.muqiu.managentcenter.system.config.BootstrapProperties;
 import com.muqiu.managentcenter.system.constants.PermissionDefinitions;
-import com.muqiu.managentcenter.system.enums.UserStatus;
+import com.muqiu.managentcenter.common.enums.system.UserStatus;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -101,3 +101,4 @@ public class BootstrapInitializer implements ApplicationRunner {
         });
     }
 }
+

@@ -80,7 +80,7 @@ async function resetPassword() {
 }
 onMounted(load)
 </script>
-<template><div><div class="page-heading"><div><h1>用户管理</h1></div><el-button v-if="auth.can('user:create')" type="primary" @click="create">新增用户</el-button></div>
+<template><div><div class="page-heading"><div><h1>用户管理</h1><p class="page-subtitle">维护平台成员账号、启用状态、联系资料与角色分配</p></div><el-button v-if="auth.can('user:create')" type="primary" @click="create">新增用户</el-button></div>
   <section class="table-panel"><div class="list-heading"><h2>用户列表</h2><span role="status">{{ loading ? "正在读取…" : error ? "读取失败" : "共 " + total + " 条记录" }}</span></div><div class="filters"><el-input v-model="keyword" aria-label="搜索账号或显示名称" placeholder="搜索账号或显示名称" clearable style="width:260px" maxlength="100" @keyup.enter="page = 1; load()" /><el-select v-model="status" aria-label="用户状态筛选" style="width:140px"><el-option value="" label="全部状态" /><el-option value="1" label="启用" /><el-option value="0" label="停用" /></el-select><el-button type="primary" :disabled="loading" @click="page = 1; load()">查询</el-button><el-button :disabled="loading" @click="keyword = ''; status = ''; page = 1; load()">重置</el-button></div>
     <p v-if="error && !editVisible && !resetVisible" class="form-error" role="alert">{{ error }}</p><el-table v-loading="loading" :data="rows" row-key="id" style="width:100%" :empty-text="loading ? '正在读取…' : error ? '暂时无法读取，请重新查询' : '暂无用户'">
 <!-- @vue-generic {User} -->

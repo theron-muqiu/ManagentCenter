@@ -1,0 +1,282 @@
+{
+  "version": 1,
+  "successCode": 0,
+  "errors": [
+    {
+      "code": 40001,
+      "symbol": "INVALID_INPUT",
+      "httpStatus": 400,
+      "template": "参数错误"
+    },
+    {
+      "code": 40002,
+      "symbol": "WRONG_OLD_PASSWORD",
+      "httpStatus": 400,
+      "template": "原密码错误"
+    },
+    {
+      "code": 40003,
+      "symbol": "AMOUNT_INVALID",
+      "httpStatus": 400,
+      "template": "金额不合法"
+    },
+    {
+      "code": 40004,
+      "symbol": "RECORD_TIME_INVALID",
+      "httpStatus": 400,
+      "template": "交易时间不合法"
+    },
+    {
+      "code": 40005,
+      "symbol": "TRANSFER_ACCOUNT_INVALID",
+      "httpStatus": 400,
+      "template": "转账账户不合法"
+    },
+    {
+      "code": 40006,
+      "symbol": "BUDGET_CATEGORY_LEVEL_INVALID",
+      "httpStatus": 400,
+      "template": "预算只能按一级支出分类设置"
+    },
+    {
+      "code": 40020,
+      "symbol": "UNKNOWN_FIELD",
+      "httpStatus": 400,
+      "template": "请求包含未知字段"
+    },
+    {
+      "code": 40021,
+      "symbol": "UNSUPPORTED_FORMAT",
+      "httpStatus": 400,
+      "template": "不支持该账单格式"
+    },
+    {
+      "code": 40022,
+      "symbol": "INVALID_ENCODING",
+      "httpStatus": 400,
+      "template": "账单编码无效"
+    },
+    {
+      "code": 40023,
+      "symbol": "INVALID_ENUM",
+      "httpStatus": 400,
+      "template": "枚举编码或类型不合法"
+    },
+    {
+      "code": 40024,
+      "symbol": "IMPORT_INTERRUPTED",
+      "httpStatus": 503,
+      "template": "解析已中断，请重新上传"
+    },
+    {
+      "code": 40101,
+      "symbol": "UNAUTHENTICATED",
+      "httpStatus": 401,
+      "template": "登录凭证无效或已失效"
+    },
+    {
+      "code": 40102,
+      "symbol": "LOGIN_FAILED",
+      "httpStatus": 401,
+      "template": "账号或密码错误"
+    },
+    {
+      "code": 40301,
+      "symbol": "FORBIDDEN",
+      "httpStatus": 403,
+      "template": "无操作权限"
+    },
+    {
+      "code": 40302,
+      "symbol": "USER_DISABLED",
+      "httpStatus": 403,
+      "template": "账号已停用"
+    },
+    {
+      "code": 40320,
+      "symbol": "INSECURE_CHANNEL",
+      "httpStatus": 403,
+      "template": "请使用有效的加密通道"
+    },
+    {
+      "code": 40401,
+      "symbol": "NOT_FOUND",
+      "httpStatus": 404,
+      "template": "数据不存在"
+    },
+    {
+      "code": 40901,
+      "symbol": "DUPLICATE",
+      "httpStatus": 409,
+      "template": "账号或角色名称重复"
+    },
+    {
+      "code": 40902,
+      "symbol": "CONFLICT",
+      "httpStatus": 409,
+      "template": "数据已变化，请刷新后重试"
+    },
+    {
+      "code": 40903,
+      "symbol": "ROLE_IN_USE",
+      "httpStatus": 409,
+      "template": "角色已分配用户，请先解除关联"
+    },
+    {
+      "code": 40904,
+      "symbol": "SUPER_ADMIN_PROTECTED",
+      "httpStatus": 409,
+      "template": "超级管理员不可停用"
+    },
+    {
+      "code": 40905,
+      "symbol": "ACCOUNT_IN_USE",
+      "httpStatus": 409,
+      "template": "账户存在交易记录，不能删除"
+    },
+    {
+      "code": 40906,
+      "symbol": "CATEGORY_IN_USE",
+      "httpStatus": 409,
+      "template": "分类已被交易使用，不能删除"
+    },
+    {
+      "code": 40907,
+      "symbol": "CATEGORY_SYSTEM_PROTECTED",
+      "httpStatus": 409,
+      "template": "系统预设分类不可删除"
+    },
+    {
+      "code": 40908,
+      "symbol": "ACCOUNT_NAME_DUPLICATE",
+      "httpStatus": 409,
+      "template": "账户名称重复"
+    },
+    {
+      "code": 40909,
+      "symbol": "CATEGORY_NAME_DUPLICATE",
+      "httpStatus": 409,
+      "template": "分类名称重复"
+    },
+    {
+      "code": 40910,
+      "symbol": "REFUND_EXCEEDED",
+      "httpStatus": 409,
+      "template": "退款金额超过剩余可退金额"
+    },
+    {
+      "code": 40911,
+      "symbol": "FINANCE_RELATION_CONFLICT",
+      "httpStatus": 409,
+      "template": "关联冲突，当前状态不允许该操作"
+    },
+    {
+      "code": 40912,
+      "symbol": "RECYCLE_EXPIRED",
+      "httpStatus": 409,
+      "template": "交易已超过可恢复期限"
+    },
+    {
+      "code": 40913,
+      "symbol": "RECYCLE_ACCOUNT_MISSING",
+      "httpStatus": 409,
+      "template": "引用账户已删除，无法恢复交易"
+    },
+    {
+      "code": 40914,
+      "symbol": "FINANCE_TARGET_DISABLED",
+      "httpStatus": 409,
+      "template": "目标账户或分类已停用"
+    },
+    {
+      "code": 40920,
+      "symbol": "IDEMPOTENCY_CONFLICT",
+      "httpStatus": 409,
+      "template": "重复请求内容不一致"
+    },
+    {
+      "code": 40921,
+      "symbol": "BATCH_BUSY",
+      "httpStatus": 409,
+      "template": "该批次正在处理"
+    },
+    {
+      "code": 40922,
+      "symbol": "SOURCE_ALREADY_PROCESSED",
+      "httpStatus": 409,
+      "template": "来源交易已处理，请核对已有记录"
+    },
+    {
+      "code": 40923,
+      "symbol": "DUPLICATE_REVIEW_REQUIRED",
+      "httpStatus": 409,
+      "template": "疑似重复需先核对"
+    },
+    {
+      "code": 41020,
+      "symbol": "PREVIEW_EXPIRED",
+      "httpStatus": 410,
+      "template": "预览已过期，请重新上传"
+    },
+    {
+      "code": 41021,
+      "symbol": "IMPORT_CANCELLED",
+      "httpStatus": 410,
+      "template": "批次已取消，请重新上传"
+    },
+    {
+      "code": 41320,
+      "symbol": "FILE_TOO_LARGE",
+      "httpStatus": 413,
+      "template": "文件超过大小限制"
+    },
+    {
+      "code": 41321,
+      "symbol": "ROW_LIMIT_EXCEEDED",
+      "httpStatus": 413,
+      "template": "账单超过交易行数限制"
+    },
+    {
+      "code": 41322,
+      "symbol": "EXPANSION_LIMIT",
+      "httpStatus": 413,
+      "template": "文件展开超过安全限制"
+    },
+    {
+      "code": 42220,
+      "symbol": "NEEDS_INPUT",
+      "httpStatus": 422,
+      "template": "请补充必要信息"
+    },
+    {
+      "code": 42221,
+      "symbol": "INVALID_REFERENCE",
+      "httpStatus": 422,
+      "template": "关联记录不可用于当前操作"
+    },
+    {
+      "code": 42920,
+      "symbol": "IMPORT_CAPACITY",
+      "httpStatus": 429,
+      "template": "导入繁忙，请稍后重试"
+    },
+    {
+      "code": 50000,
+      "symbol": "INTERNAL_ERROR",
+      "httpStatus": 500,
+      "template": "服务暂时不可用"
+    },
+    {
+      "code": 50301,
+      "symbol": "REDIS_UNAVAILABLE",
+      "httpStatus": 503,
+      "template": "认证服务暂时不可用"
+    },
+    {
+      "code": 50320,
+      "symbol": "KEY_UNAVAILABLE",
+      "httpStatus": 503,
+      "template": "数据保护服务暂时不可用"
+    }
+  ]
+}

@@ -8,6 +8,7 @@ public record TransactionQuery(
         /** 交易类型编码。 */ Integer type,
         /** 分类 ID，一级分类包含其二级分类。 */ String categoryId,
         /** 账户 ID，匹配转出或转入。 */ String accountId,
+        /** 支付渠道 ID。 */ String channelId,
         /** 关键词，匹配商户与备注。 */ String keyword,
         /** 页码。 */ int page,
         /** 每页容量。 */ int size) {}

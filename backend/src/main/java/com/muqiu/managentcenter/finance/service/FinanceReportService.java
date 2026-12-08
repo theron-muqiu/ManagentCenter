@@ -2,7 +2,8 @@ package com.muqiu.managentcenter.finance.service;
 
 import com.muqiu.managentcenter.common.ApiException;
 import com.muqiu.managentcenter.common.ErrorCode;
-import com.muqiu.managentcenter.finance.enums.CategoryType;
+import com.muqiu.managentcenter.common.enums.finance.CategoryType;
+import com.muqiu.managentcenter.common.enums.finance.EnableStatus;
 import com.muqiu.managentcenter.finance.repository.FinanceReportRepository;
 import com.muqiu.managentcenter.finance.vo.AccountAnalysisView;
 import com.muqiu.managentcenter.finance.vo.AccountView;
@@ -11,6 +12,8 @@ import com.muqiu.managentcenter.finance.vo.CategoryStatView;
 import com.muqiu.managentcenter.finance.vo.DashboardView;
 import com.muqiu.managentcenter.finance.vo.MaxExpenseView;
 import com.muqiu.managentcenter.finance.vo.MonthSummaryView;
+import com.muqiu.managentcenter.finance.vo.StatsPanelView;
+import com.muqiu.managentcenter.finance.vo.TransactionView;
 import com.muqiu.managentcenter.finance.vo.TrendPoint;
 import com.muqiu.managentcenter.finance.vo.TrendView;
 import com.muqiu.managentcenter.finance.vo.YearlyReportView;
@@ -49,21 +52,18 @@ public class FinanceReportService {
     private final FinanceAccountService accountService;
     /** 分类业务。 */
     private final FinanceCategoryService categoryService;
-    /** 交易业务，用于最近交易。 */
+    /** 交易业务，用于最近交易与高额消费列表。 */
     private final FinanceTransactionService transactionService;
-    /** 预算业务，用于总览预算使用情况。 */
-    private final FinanceBudgetService budgetService;
 
     /** 注入统计相关依赖。 */
     public FinanceReportService(FinanceBookService bookService, FinanceReportRepository reports,
             FinanceAccountService accountService, FinanceCategoryService categoryService,
-            FinanceTransactionService transactionService, FinanceBudgetService budgetService) {
+            FinanceTransactionService transactionService) {
         this.bookService = bookService;
         this.reports = reports;
         this.accountService = accountService;
         this.categoryService = categoryService;
         this.transactionService = transactionService;
-        this.budgetService = budgetService;
     }
 
     /** 月度收支汇总。 */
@@ -90,7 +90,7 @@ public class FinanceReportService {
         log.info("[记账] 财务总览 month={}", month);
         return new DashboardView(month.toString(), summary, FinanceSupport.money(totalAssets), accounts,
                 categoryRanking(book, month, month, CategoryType.EXPENSE.code(), 10),
-                budgetService.progress(month.toString()), transactionService.recent(book.id(), 10));
+                transactionService.recent(book.id(), 10));
     }
 
     /** 收支趋势，按日、周或月分桶。 */
@@ -267,7 +267,131 @@ public class FinanceReportService {
         return points;
     }
 
-    /** 期间标签：日为 YYYY-MM-DD、周为 YYYY-Www、月为 YYYY-MM。 */
+    /** 统计面板统一聚合：多钱包走马灯、多粒度折线、支出分类 TOP10 条形图与全类型饼图、高额 TOP10 记录。 */
+    @Transactional(readOnly = true)
+    public StatsPanelView statsPanel(String fromRaw, String toRaw, String granularityRaw, String categoryLevelRaw) {
+        BookContext book = bookService.currentBook();
+        YearMonth currentMonth = FinanceSupport.currentMonth(book.zone());
+        LocalDate start = parseLocalDate(fromRaw, currentMonth.atDay(1));
+        LocalDate end = parseLocalDate(toRaw, currentMonth.atEndOfMonth());
+        if (end.isBefore(start)) {
+            throw new ApiException(ErrorCode.INVALID_INPUT, "结束日期不能早于开始日期");
+        }
+        String granularity = granularityRaw == null || granularityRaw.isBlank()
+                ? "DAY" : granularityRaw.strip().toUpperCase();
+        if (!List.of("DAY", "WEEK", "MONTH", "YEAR").contains(granularity)) {
+            throw new ApiException(ErrorCode.INVALID_INPUT);
+        }
+        String categoryLevel = categoryLevelRaw == null || categoryLevelRaw.isBlank()
+                ? "PARENT" : categoryLevelRaw.strip().toUpperCase();
+        if (!List.of("PARENT", "LEAF").contains(categoryLevel)) {
+            throw new ApiException(ErrorCode.INVALID_INPUT);
+        }
+
+        LocalDateTime utcFrom = FinanceSupport.toUtc(start.atStartOfDay(book.zone()).toInstant());
+        LocalDateTime utcToExclusive = FinanceSupport.toUtc(end.plusDays(1).atStartOfDay(book.zone()).toInstant());
+
+        List<AccountView> enabledAccounts = accountService.list(EnableStatus.ENABLED.code());
+        Map<Long, FinanceReportRepository.AccountTotal> accountTotalsById = new LinkedHashMap<>();
+        for (FinanceReportRepository.AccountTotal row : reports.accountTotals(book.id(), utcFrom, utcToExclusive)) {
+            accountTotalsById.put(row.accountId(), row);
+        }
+        BigDecimal totalBalance = BigDecimal.ZERO;
+        List<StatsPanelView.WalletStat> wallets = new ArrayList<>();
+        for (AccountView acc : enabledAccounts) {
+            BigDecimal bal = new BigDecimal(acc.currentBalance());
+            totalBalance = totalBalance.add(bal);
+            var stat = accountTotalsById.get(Long.parseLong(acc.id()));
+            wallets.add(new StatsPanelView.WalletStat(
+                    acc.id(), acc.name(), acc.accountType(), acc.icon(), acc.color(),
+                    FinanceSupport.money(bal),
+                    FinanceSupport.money(stat == null ? BigDecimal.ZERO : stat.income()),
+                    FinanceSupport.money(stat == null ? BigDecimal.ZERO : stat.expense()),
+                    FinanceSupport.money(stat == null ? BigDecimal.ZERO : stat.transferIn()),
+                    FinanceSupport.money(stat == null ? BigDecimal.ZERO : stat.transferOut())));
+        }
+
+        List<FinanceReportRepository.DailyTotal> daily = reports.dailyTotals(
+                book.id(), utcFrom, utcToExclusive, offsetMinutes(book.zone(), utcFrom));
+        List<StatsPanelView.TrendSeriesPoint> trendPoints = buildTrendSeries(daily, start, end, granularity);
+        BigDecimal periodIncome = BigDecimal.ZERO;
+        BigDecimal periodExpense = BigDecimal.ZERO;
+        for (StatsPanelView.TrendSeriesPoint pt : trendPoints) {
+            periodIncome = periodIncome.add(new BigDecimal(pt.income()));
+            periodExpense = periodExpense.add(new BigDecimal(pt.expense()));
+        }
+        BigDecimal periodNet = periodIncome.subtract(periodExpense);
+
+        List<FinanceReportRepository.CategoryAgg> catAggs = reports.expenseCategoryAgg(
+                book.id(), utcFrom, utcToExclusive, "PARENT".equals(categoryLevel));
+        BigDecimal catTotal = catAggs.stream()
+                .map(FinanceReportRepository.CategoryAgg::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<StatsPanelView.CategoryShareStat> pie = new ArrayList<>();
+        for (FinanceReportRepository.CategoryAgg agg : catAggs) {
+            String ratio = catTotal.signum() == 0 ? "0.0000"
+                    : agg.amount().divide(catTotal, 4, RoundingMode.HALF_UP).toPlainString();
+            pie.add(new StatsPanelView.CategoryShareStat(
+                    Long.toString(agg.categoryId()), agg.categoryName(), agg.parentCategoryName(),
+                    FinanceSupport.money(agg.amount()), ratio, agg.count()));
+        }
+        List<StatsPanelView.CategoryShareStat> top10Cats = pie.size() > 10 ? pie.subList(0, 10) : pie;
+        List<TransactionView> top10Expenses = transactionService.viewsByIds(
+                book.id(), reports.top10ExpenseIds(book.id(), utcFrom, utcToExclusive));
+
+        log.info("[记账] 统计面板 from={} to={} granularity={} wallets={} cats={}",
+                start, end, granularity, wallets.size(), pie.size());
+        return new StatsPanelView(
+                start.toString(), end.toString(), granularity,
+                FinanceSupport.money(totalBalance), FinanceSupport.money(periodExpense),
+                FinanceSupport.money(periodIncome), FinanceSupport.money(periodNet),
+                wallets, trendPoints, top10Cats, pie, top10Expenses);
+    }
+
+    private LocalDate parseLocalDate(String raw, LocalDate fallback) {
+        if (raw == null || raw.isBlank()) return fallback;
+        try {
+            return LocalDate.parse(raw.strip());
+        } catch (java.time.format.DateTimeParseException invalid) {
+            throw new ApiException(ErrorCode.INVALID_INPUT);
+        }
+    }
+
+    private List<StatsPanelView.TrendSeriesPoint> buildTrendSeries(
+            List<FinanceReportRepository.DailyTotal> daily, LocalDate start, LocalDate end, String granularity) {
+        Map<String, BigDecimal[]> sums = new LinkedHashMap<>();
+        for (LocalDate cursor = start; !cursor.isAfter(end); cursor = cursor.plusDays(1)) {
+            sums.putIfAbsent(periodOf(cursor, granularity), new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO});
+        }
+        for (FinanceReportRepository.DailyTotal row : daily) {
+            LocalDate date = LocalDate.parse(row.day());
+            BigDecimal[] target = sums.get(periodOf(date, granularity));
+            if (target == null) continue;
+            target[0] = target[0].add(row.income());
+            target[1] = target[1].add(row.expense());
+        }
+        List<StatsPanelView.TrendSeriesPoint> points = new ArrayList<>();
+        for (Map.Entry<String, BigDecimal[]> entry : sums.entrySet()) {
+            BigDecimal income = entry.getValue()[0];
+            BigDecimal expense = entry.getValue()[1];
+            String bucket = entry.getKey();
+            points.add(new StatsPanelView.TrendSeriesPoint(
+                    bucket, labelOf(bucket, granularity),
+                    FinanceSupport.money(expense), FinanceSupport.money(income),
+                    FinanceSupport.money(income.subtract(expense))));
+        }
+        return points;
+    }
+
+    private String labelOf(String bucket, String granularity) {
+        return switch (granularity) {
+            case "DAY" -> bucket.length() >= 10 ? bucket.substring(5) : bucket;
+            case "WEEK" -> bucket.contains("-W") ? bucket.substring(bucket.indexOf("-W") + 1) : bucket;
+            default -> bucket;
+        };
+    }
+
+    /** 期间标签：日为 YYYY-MM-DD、周为 YYYY-Www、月为 YYYY-MM、年为 YYYY。 */
     private String periodOf(LocalDate date, String granularity) {
         return switch (granularity) {
             case "DAY" -> date.toString();
@@ -276,6 +400,7 @@ public class FinanceReportService {
                 int weekYear = date.get(WeekFields.ISO.weekBasedYear());
                 yield String.format("%d-W%02d", weekYear, week);
             }
+            case "YEAR" -> Integer.toString(date.getYear());
             default -> YearMonth.from(date).toString();
         };
     }
@@ -285,3 +410,4 @@ public class FinanceReportService {
         return zone.getRules().getOffset(utc.toInstant(ZoneOffset.UTC)).getTotalSeconds() / 60;
     }
 }
+

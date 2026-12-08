@@ -22,7 +22,7 @@ public class OperationLogController {
     @GetMapping
     public ApiResponse<PageData<OperationLogListItem>> list(@RequestParam(defaultValue="1") @Min(1) int page,
             @RequestParam(defaultValue="20") @Min(1) @Max(100) int size, @RequestParam(required=false) @Size(max=64) String operatorUsername,
-            @RequestParam(required=false) @Min(0) @Max(7) Integer operationType, @RequestParam(required=false) @Min(0) @Max(1) Integer result,
+            @RequestParam(required=false) @Min(0) @Max(8) Integer operationType, @RequestParam(required=false) @Min(0) @Max(1) Integer result,
             @RequestParam(required=false) String startTime, @RequestParam(required=false) String endTime) {
         log.info("[操作记录] 查询记录 page={} size={} operationType={} result={} hasUsername={} hasStart={} hasEnd={}", page, size, operationType, result, operatorUsername != null, startTime != null, endTime != null);
         return ApiResponse.success(service.list(page, size, operatorUsername, operationType, result, startTime, endTime));

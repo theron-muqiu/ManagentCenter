@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuth } from '../../stores/auth'
+import { createLatestGuard } from './shared'
 import {
   ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect,
   ElTable, ElTableColumn, ElTag,
@@ -10,7 +13,10 @@ import {
 } from '../../api/finance'
 import { errorText } from './shared'
 
-const type = ref(1)
+const route = useRoute()
+const router = useRouter()
+/** 类型只允许收入/支出两类，其他值退回支出。 */
+const type = ref(route.query.type === '0' || route.query.type === '1' ? Number(route.query.type) : 1)
 const tree = ref<CategoryNode[]>([])
 const busy = ref(false)
 const message = ref('')
@@ -18,12 +24,26 @@ const dialogVisible = ref(false)
 const editing = ref(false)
 const form = reactive({ id: '', version: '', parentId: '0', name: '', sortOrder: 0 })
 
+/** 旧响应防回盖：切换收支方向时旧结果不得覆盖新方向。 */
+const latest = createLatestGuard()
+
+const auth = useAuth()
+watch(() => auth.can('menu:finance'), allowed => {
+  if (!allowed) {
+    tree.value = []
+    message.value = '当前账号已无记账权限，请刷新权限或联系管理员'
+  }
+})
+
 /** 读取分类树。 */
 async function load() {
+  const token = latest.pick()
   busy.value = true
   message.value = ''
   try {
-    tree.value = await fetchCategories(type.value)
+    const data = await fetchCategories(type.value)
+    if (!latest.isLatest(token)) return
+    tree.value = data
   } catch (error) {
     message.value = errorText(error)
   } finally {
@@ -112,9 +132,15 @@ async function move(raw: unknown, direction: -1 | 1) {
   }
 }
 
-/** 切换收支方向。 */
+/** 切换收支方向并把类型写回 URL，刷新后保持同一视图。 */
 async function switchType(value: number) {
   type.value = value
+  const query: Record<string, string> = { ...(route.query as Record<string, string>) }
+  if (value === 1) delete query.type
+  else query.type = String(value)
+  const changed = Object.keys(query).some(key => query[key] !== route.query[key])
+    || Object.keys(route.query).some(key => query[key] === undefined)
+  if (changed) void router.replace({ query })
   await load()
 }
 

@@ -1,6 +1,6 @@
 package com.muqiu.managentcenter.system.config;
 
-import com.muqiu.managentcenter.common.ApiResponse;
+import com.muqiu.managentcenter.common.ApiErrorWriter;
 import com.muqiu.managentcenter.common.ErrorCode;
 import com.muqiu.managentcenter.system.repository.PermissionRepository;
 import com.muqiu.managentcenter.system.repository.UserRepository;
@@ -15,7 +15,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
-/** 显式无状态 Bearer 安全链。 */
+/** 显式无状态 Bearer 安全链；认证/权限错误与业务错误共用同一响应契约。 */
 @Configuration
 public class SecurityConfiguration {
     /** 定义认证、默认拒绝和统一错误响应，禁用浏览器自动认证方式。 */
@@ -27,16 +27,10 @@ public class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.anyRequest().access(new RbacAuthorizationManager()))
                 .exceptionHandling(errors -> errors
-                    .authenticationEntryPoint((request, response, exception) -> {
-                        request.setAttribute("audit.errorCode", ErrorCode.UNAUTHENTICATED.code());
-                        response.setStatus(401); response.setContentType("application/json;charset=UTF-8");
-                        mapper.writeValue(response.getOutputStream(), ApiResponse.failure(ErrorCode.UNAUTHENTICATED));
-                    })
-                    .accessDeniedHandler((request, response, exception) -> {
-                        request.setAttribute("audit.errorCode", ErrorCode.FORBIDDEN.code());
-                        response.setStatus(403); response.setContentType("application/json;charset=UTF-8");
-                        mapper.writeValue(response.getOutputStream(), ApiResponse.failure(ErrorCode.FORBIDDEN));
-                    }))
+                    .authenticationEntryPoint((request, response, exception) ->
+                        ApiErrorWriter.write(mapper, request, response, ErrorCode.UNAUTHENTICATED))
+                    .accessDeniedHandler((request, response, exception) ->
+                        ApiErrorWriter.write(mapper, request, response, ErrorCode.FORBIDDEN)))
                 .addFilterBefore(new TokenAuthenticationFilter(tokens, users, permissions, mapper), UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

@@ -6,8 +6,8 @@ import com.muqiu.managentcenter.finance.dto.CreateCategoryRequest;
 import com.muqiu.managentcenter.finance.dto.SortCategoriesRequest;
 import com.muqiu.managentcenter.finance.dto.StatusRequest;
 import com.muqiu.managentcenter.finance.dto.UpdateCategoryRequest;
-import com.muqiu.managentcenter.finance.enums.CategoryType;
-import com.muqiu.managentcenter.finance.enums.EnableStatus;
+import com.muqiu.managentcenter.common.enums.finance.CategoryType;
+import com.muqiu.managentcenter.common.enums.finance.EnableStatus;
 import com.muqiu.managentcenter.finance.repository.FinanceCategoryRepository;
 import com.muqiu.managentcenter.finance.vo.CategoryNodeView;
 
@@ -39,7 +39,6 @@ public class FinanceCategoryService {
     }
 
     /** 查询分类树，一级节点携带二级分类。 */
-    @Transactional
     public List<CategoryNodeView> tree(Integer type, Integer status) {
         BookContext book = bookService.currentBook();
         List<FinanceCategoryRepository.CategoryRow> rows = categories.listByBook(book.id(), type, status);
@@ -228,3 +227,4 @@ public class FinanceCategoryService {
         }
     }
 }
+

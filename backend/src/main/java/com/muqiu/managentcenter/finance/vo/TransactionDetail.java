@@ -17,6 +17,8 @@ public record TransactionDetail(
         /** 转出账户名称。 */ String fromAccountName,
         /** 转入账户 ID。 */ String toAccountId,
         /** 转入账户名称。 */ String toAccountName,
+        /** 支付渠道 ID。 */ String channelId,
+        /** 支付渠道名称。 */ String channelName,
         /** 退款关联的原支出 ID。 */ String relatedTransactionId,
         /** 交易时间。 */ Instant occurredAt,
         /** 商户。 */ String merchant,
@@ -32,7 +34,8 @@ public record TransactionDetail(
             String refundedAmount, String refundableAmount) {
         return new TransactionDetail(view.id(), view.transactionNo(), view.type(), view.amount(), view.categoryId(),
                 view.categoryName(), view.parentCategoryId(), view.parentCategoryName(), view.fromAccountId(),
-                view.fromAccountName(), view.toAccountId(), view.toAccountName(), view.relatedTransactionId(),
+                view.fromAccountName(), view.toAccountId(), view.toAccountName(), view.channelId(),
+                view.channelName(), view.relatedTransactionId(),
                 view.occurredAt(), view.merchant(), view.remark(), view.source(), view.version(), entries,
                 refundedAmount, refundableAmount);
     }

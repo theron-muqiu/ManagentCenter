@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.muqiu.managentcenter.common.ApiException;
 import com.muqiu.managentcenter.common.ErrorCode;
-import com.muqiu.managentcenter.finance.enums.AccountType;
-import com.muqiu.managentcenter.finance.enums.BudgetStatus;
-import com.muqiu.managentcenter.finance.enums.TransactionType;
+import com.muqiu.managentcenter.common.enums.finance.AccountType;
+import com.muqiu.managentcenter.common.enums.finance.BudgetStatus;
+import com.muqiu.managentcenter.common.enums.finance.TransactionType;
 import com.muqiu.managentcenter.finance.service.FinanceSupport;
 
 import java.math.BigDecimal;
@@ -35,11 +35,12 @@ class FinanceRulesTest {
         assertThatThrownBy(() -> FinanceSupport.requireAmount("abc")).isInstanceOf(ApiException.class);
     }
 
-    /** 初始余额允许为 0，不允许为负。 */
+    /** 初始余额允许为 0 或负数，仅在超过绝对值上限时拒绝。 */
     @Test
     void validatesOpeningBalance() {
         assertThat(FinanceSupport.requireOpeningBalance("0").toPlainString()).isEqualTo("0.00");
-        assertThatThrownBy(() -> FinanceSupport.requireOpeningBalance("-0.01")).isInstanceOf(ApiException.class);
+        assertThat(FinanceSupport.requireOpeningBalance("-0.01").toPlainString()).isEqualTo("-0.01");
+        assertThatThrownBy(() -> FinanceSupport.requireOpeningBalance("-100000000.00")).isInstanceOf(ApiException.class);
     }
 
     /** 金额输出固定两位小数，空值按 0 输出。 */
@@ -103,3 +104,4 @@ class FinanceRulesTest {
         assertThatThrownBy(() -> TransactionType.of(9)).isInstanceOf(IllegalArgumentException.class);
     }
 }
+

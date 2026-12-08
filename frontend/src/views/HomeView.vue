@@ -5,7 +5,7 @@ import { useAuth } from '../stores/auth'
 import { request } from '../api/http'
 import type { Page, OperationLog, LoginLog } from '../api/types'
 import { User, Key, Document, Unlock, ArrowRight, Refresh, Lock, Calendar, CircleCheck, Clock } from '@element-plus/icons-vue'
-import { pageInfo } from '../ui/navigation'
+import { pageInfo, expandFinanceMenus } from '../ui/navigation'
 const auth = useAuth()
 const busy = ref(false)
 const updatedAt = ref<Date | null>(null)
@@ -20,7 +20,7 @@ const operations = ref<OperationLog[]>([])
 const logins = ref<LoginLog[]>([])
 const activityTab = ref('operations')
 const activityMetrics = computed(() => metricDefinitions.filter(metric => ['operations', 'logins'].includes(metric.key) && auth.can(metric.permission)))
-const shortcuts = computed(() => auth.identity?.menus.flatMap(group => group.children.map(item => ({ ...item, group: group.name }))) ?? [])
+const shortcuts = computed(() => expandFinanceMenus(auth.identity?.menus ?? []).flatMap(group => group.children.map(item => ({ ...item, group: group.name }))))
 const currentError = computed(() => summaries[activityTab.value]?.error)
 let generation = 0
 let mounted = true
@@ -57,7 +57,13 @@ onUnmounted(() => { mounted = false; generation++ })
 </script>
 <template>
   <div class="dashboard">
-    <div class="page-heading"><div><h1>工作台</h1><p class="muted">欢迎回来，{{ auth.identity?.user.displayName }}。</p></div><div class="dashboard-date"><Calendar aria-hidden="true" />{{ new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) }}</div></div>
+    <div class="page-heading">
+      <div>
+        <h1>工作台</h1>
+        <p class="page-subtitle">欢迎回来，{{ auth.identity?.user.displayName }}。查看平台核心指标与最近活动。</p>
+      </div>
+      <div class="dashboard-date"><Calendar aria-hidden="true" />{{ new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) }}</div>
+    </div>
     <section class="metrics-grid" aria-label="平台数据概览">
       <article v-for="metric in metricDefinitions" :key="metric.key" class="metric-card"><div class="metric-top"><span>{{ metric.name }}</span><span class="metric-icon" :class="'metric-' + metric.key"><component :is="metric.icon" aria-hidden="true" /></span></div><div class="metric-value" :class="{ 'metric-message': !auth.can(metric.permission) || summaries[metric.key]!.error }"><span v-if="!auth.can(metric.permission)">无查看权限</span><span v-else-if="busy && summaries[metric.key]!.total === null" class="number-skeleton" aria-label="正在读取"></span><span v-else-if="summaries[metric.key]!.error">暂时无法读取</span><span v-else>{{ summaries[metric.key]!.total?.toLocaleString() ?? '—' }}</span></div><div class="metric-bottom"><span>{{ metric.note }}</span><router-link v-if="auth.can(metric.permission)" :to="metric.route" :aria-label="'查看' + metric.name"><ArrowRight aria-hidden="true" /></router-link><Lock v-else aria-hidden="true" /></div></article>
     </section>

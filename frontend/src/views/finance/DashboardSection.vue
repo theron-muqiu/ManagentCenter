@@ -1,24 +1,55 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElButton, ElDatePicker, ElProgress, ElTable, ElTableColumn, ElTag } from 'element-plus'
 import { fetchDashboard, downloadMonthlySummary, budgetStatusLabel, transactionTypeLabel, type Dashboard } from '../../api/finance'
-import { currentMonth, errorText, formatAmount, formatTime } from './shared'
+import { createLatestGuard, currentMonth, errorText, formatAmount, formatTime } from './shared'
+import { useAuth } from '../../stores/auth'
 
-const month = ref(currentMonth())
+const route = useRoute()
+const router = useRouter()
+/** 月份只接受 YYYY-MM，其余退回当前月。 */
+const month = ref(typeof route.query.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(route.query.month)
+  ? route.query.month : currentMonth())
 const data = ref<Dashboard | null>(null)
 const busy = ref(false)
 const message = ref('')
 
+/** 旧响应防回盖：切换月份时晚到的旧结果不得覆盖新结果。 */
+const latest = createLatestGuard()
+
+// 撤权后立即清空总览数据，避免权限收回后仍能看到财务概览。
+const auth = useAuth()
+watch(() => auth.can('menu:finance'), allowed => {
+  if (!allowed) {
+    data.value = null
+    message.value = '当前账号已无记账权限，请刷新权限或联系管理员'
+  }
+})
+
+/** 月份写回 URL（当前月不写冗余参数）。 */
+function syncQuery() {
+  const query: Record<string, string> = { ...(route.query as Record<string, string>) }
+  if (month.value === currentMonth()) delete query.month
+  else query.month = month.value
+  const changed = Object.keys(query).some(key => query[key] !== route.query[key])
+    || Object.keys(route.query).some(key => query[key] === undefined)
+  if (changed) void router.replace({ query })
+}
+
 /** 读取总览数据。 */
 async function load() {
+  const token = latest.pick()
   busy.value = true
   message.value = ''
   try {
-    data.value = await fetchDashboard(month.value)
+    const result = await fetchDashboard(month.value)
+    if (!latest.isLatest(token)) return
+    data.value = result
   } catch (error) {
-    message.value = errorText(error)
+    if (latest.isLatest(token)) message.value = errorText(error)
   } finally {
-    busy.value = false
+    if (latest.isLatest(token)) busy.value = false
   }
 }
 
@@ -37,7 +68,7 @@ onMounted(load)
 <template>
   <section class="finance-section">
     <header class="finance-toolbar">
-      <el-date-picker v-model="month" type="month" value-format="YYYY-MM" placeholder="选择月份" :clearable="false" @change="load" />
+      <el-date-picker v-model="month" type="month" value-format="YYYY-MM" placeholder="选择月份" :clearable="false" @change="() => { syncQuery(); load() }" />
       <el-button :loading="busy" @click="load">刷新</el-button>
       <el-button @click="exportSummary">导出当月汇总</el-button>
     </header>

@@ -55,7 +55,7 @@ async function showDetail(role: Role) {
 }
 onMounted(load)
 </script>
-<template><div><div class="page-heading"><div><h1>角色管理</h1></div><el-button v-if="auth.can('role:create')" type="primary" @click="create">新增角色</el-button></div>
+<template><div><div class="page-heading"><div><h1>角色管理</h1><p class="page-subtitle">定义管理角色并配置细粒度菜单与操作权限</p></div><el-button v-if="auth.can('role:create')" type="primary" @click="create">新增角色</el-button></div>
   <section class="table-panel"><div class="list-heading"><h2>角色列表</h2><span role="status">{{ loading ? "正在读取…" : error ? "读取失败" : "共 " + total + " 条记录" }}</span></div><div class="filters"><el-input v-model="keyword" aria-label="搜索角色名称" placeholder="搜索角色名称" clearable style="width:260px" maxlength="100" @keyup.enter="page = 1; load()" /><el-button type="primary" :disabled="loading" @click="page = 1; load()">查询</el-button><el-button :disabled="loading" @click="keyword = ''; page = 1; load()">重置</el-button></div><p v-if="error && !visible" class="form-error" role="alert">{{ error }}</p>
     <el-table v-loading="loading" :data="rows" row-key="id" style="width:100%" :empty-text="loading ? '正在读取…' : error ? '暂时无法读取，请重新查询' : '暂无角色'">
 <!-- @vue-generic {Role} -->

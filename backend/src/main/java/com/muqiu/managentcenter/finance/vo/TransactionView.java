@@ -16,6 +16,8 @@ public record TransactionView(
         /** 转出账户名称。 */ String fromAccountName,
         /** 转入账户 ID。 */ String toAccountId,
         /** 转入账户名称。 */ String toAccountName,
+        /** 支付渠道 ID，转账与调整为 null。 */ String channelId,
+        /** 支付渠道名称。 */ String channelName,
         /** 退款关联的原支出 ID。 */ String relatedTransactionId,
         /** 交易时间。 */ Instant occurredAt,
         /** 商户。 */ String merchant,

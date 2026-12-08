@@ -29,6 +29,15 @@ public class FinanceBookRepository {
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
+    /** 按主键查询账本，供后台任务在不依赖登录上下文时定位账本。 */
+    public BookRow findById(long bookId) {
+        List<BookRow> rows = jdbc.query(
+                "SELECT id,name,currency_code,timezone FROM finance_book WHERE id=?",
+                (row, index) -> new BookRow(row.getLong("id"), row.getString("name"),
+                        row.getString("currency_code"), row.getString("timezone")), bookId);
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
     /** 新建账本并返回主键；并发重复由唯一索引兜底。 */
     public long insert(long ownerId, String name, String currencyCode, String timezone) {
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);

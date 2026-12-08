@@ -1,10 +1,10 @@
 package com.muqiu.managentcenter.system.security;
 
+import com.muqiu.managentcenter.common.ApiErrorWriter;
 import com.muqiu.managentcenter.common.ApiException;
-import com.muqiu.managentcenter.common.ApiResponse;
 import com.muqiu.managentcenter.common.ErrorCode;
 import com.muqiu.managentcenter.system.entity.UserAccount;
-import com.muqiu.managentcenter.system.enums.UserStatus;
+import com.muqiu.managentcenter.common.enums.system.UserStatus;
 import com.muqiu.managentcenter.system.repository.PermissionRepository;
 import com.muqiu.managentcenter.system.repository.UserRepository;
 
@@ -58,12 +58,10 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
             }
         } catch (RuntimeException exception) {
             ErrorCode error = exception instanceof ApiException api ? api.error() : ErrorCode.INTERNAL_ERROR;
-            request.setAttribute("audit.errorCode", error.code());
-            response.setStatus(error.httpStatus());
-            response.setContentType("application/json;charset=UTF-8");
-            mapper.writeValue(response.getOutputStream(), ApiResponse.failure(error));
+            ApiErrorWriter.write(mapper, request, response, error);
             return;
         }
         chain.doFilter(request, response);
     }
 }
+

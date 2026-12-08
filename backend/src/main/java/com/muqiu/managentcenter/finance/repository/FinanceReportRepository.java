@@ -33,8 +33,9 @@ public class FinanceReportRepository {
     /** 最大单笔支出。 */
     public record MaxExpense(long transactionId, BigDecimal amount, LocalDateTime occurredAt, String categoryName) {}
 
-    /** 单个一级分类的预算使用情况。 */
-    public record BudgetUsage(long categoryId, String categoryName, BigDecimal expense, BigDecimal refund) {}
+    /** 支出分类分布聚合行。 */
+    public record CategoryAgg(long categoryId, String categoryName, String parentCategoryName,
+            BigDecimal amount, long count) {}
 
     /** 收支汇总，可按分类与账户筛选。 */
     public Totals totals(long bookId, LocalDateTime from, LocalDateTime to, List<Long> categoryIds, Long accountId) {
@@ -126,19 +127,52 @@ public class FinanceReportRepository {
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
-    /** 一级分类的支出与退款合计，用于预算使用金额。 */
-    public List<BudgetUsage> budgetUsage(long bookId, LocalDateTime from, LocalDateTime to) {
+    /** 聚合区间内支出分类（支持按一级归并或按实际记账分类）。 */
+    public List<CategoryAgg> expenseCategoryAgg(long bookId, LocalDateTime from, LocalDateTime to, boolean parentLevel) {
+        if (parentLevel) {
+            return jdbc.query("""
+                    SELECT COALESCE(pc.id, c.id, 0) AS cat_id,
+                           COALESCE(pc.name, c.name, '未分类') AS cat_name,
+                           NULL AS parent_name,
+                           COALESCE(SUM(t.amount), 0) AS amount,
+                           COUNT(*) AS cnt
+                    FROM finance_transaction t
+                    LEFT JOIN finance_category c ON c.id=t.category_id
+                    LEFT JOIN finance_category pc ON pc.id=c.parent_id AND pc.parent_id=0
+                    WHERE t.book_id=? AND t.deleted_at IS NULL AND t.transaction_type=1
+                      AND t.occurred_at>=? AND t.occurred_at<?
+                    GROUP BY cat_id, cat_name
+                    ORDER BY amount DESC, cat_id ASC
+                    """, (rs, i) -> new CategoryAgg(rs.getLong("cat_id"), rs.getString("cat_name"),
+                    rs.getString("parent_name"), rs.getBigDecimal("amount"), rs.getLong("cnt")),
+                    bookId, from, to);
+        }
         return jdbc.query("""
-                SELECT COALESCE(pc.id,c.id) AS top_id, COALESCE(pc.name,c.name) AS top_name,
-                       COALESCE(SUM(CASE WHEN t.transaction_type=1 THEN t.amount ELSE 0 END),0) AS expense,
-                       COALESCE(SUM(CASE WHEN t.transaction_type=3 THEN t.amount ELSE 0 END),0) AS refund
+                SELECT COALESCE(c.id, 0) AS cat_id,
+                       COALESCE(c.name, '未分类') AS cat_name,
+                       pc.name AS parent_name,
+                       COALESCE(SUM(t.amount), 0) AS amount,
+                       COUNT(*) AS cnt
                 FROM finance_transaction t
                 LEFT JOIN finance_category c ON c.id=t.category_id
                 LEFT JOIN finance_category pc ON pc.id=c.parent_id AND pc.parent_id=0
-                WHERE t.book_id=? AND t.deleted_at IS NULL AND t.occurred_at>=? AND t.occurred_at<?
-                      AND t.transaction_type IN (1,3)
-                GROUP BY top_id, top_name
-                """, (row, index) -> new BudgetUsage(row.getLong("top_id"), row.getString("top_name"),
-                row.getBigDecimal("expense"), row.getBigDecimal("refund")), bookId, from, to);
+                WHERE t.book_id=? AND t.deleted_at IS NULL AND t.transaction_type=1
+                  AND t.occurred_at>=? AND t.occurred_at<?
+                GROUP BY cat_id, cat_name, parent_name
+                ORDER BY amount DESC, cat_id ASC
+                """, (rs, i) -> new CategoryAgg(rs.getLong("cat_id"), rs.getString("cat_name"),
+                rs.getString("parent_name"), rs.getBigDecimal("amount"), rs.getLong("cnt")),
+                bookId, from, to);
+    }
+
+    /** 查询区间内消费金额最高的前 10 笔支出交易 ID。 */
+    public List<Long> top10ExpenseIds(long bookId, LocalDateTime from, LocalDateTime to) {
+        return jdbc.queryForList("""
+                SELECT id FROM finance_transaction
+                WHERE book_id=? AND deleted_at IS NULL AND transaction_type=1
+                  AND occurred_at>=? AND occurred_at<?
+                ORDER BY amount DESC, occurred_at DESC, id DESC
+                LIMIT 10
+                """, Long.class, bookId, from, to);
     }
 }

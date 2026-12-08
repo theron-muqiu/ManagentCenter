@@ -6,8 +6,8 @@ import com.muqiu.managentcenter.common.PageData;
 import com.muqiu.managentcenter.finance.dto.CreateAccountRequest;
 import com.muqiu.managentcenter.finance.dto.StatusRequest;
 import com.muqiu.managentcenter.finance.dto.UpdateAccountRequest;
-import com.muqiu.managentcenter.finance.enums.AccountType;
-import com.muqiu.managentcenter.finance.enums.EnableStatus;
+import com.muqiu.managentcenter.common.enums.finance.AccountType;
+import com.muqiu.managentcenter.common.enums.finance.EnableStatus;
 import com.muqiu.managentcenter.finance.repository.FinanceAccountRepository;
 import com.muqiu.managentcenter.finance.repository.FinanceEntryRepository;
 import com.muqiu.managentcenter.finance.vo.AccountBalanceView;
@@ -33,24 +33,115 @@ public class FinanceAccountService {
     private static final Logger log = LoggerFactory.getLogger(FinanceAccountService.class);
     /** 账本上下文。 */
     private final FinanceBookService bookService;
+    /** 隐私加密：账户备注写密文。 */
+    private final com.muqiu.managentcenter.common.privacy.PrivacyCipher cipher;
+    /** 名称盲索引。 */
+    private final com.muqiu.managentcenter.common.privacy.SourceFingerprint fingerprints;
     /** 账户数据访问。 */
     private final FinanceAccountRepository accounts;
     /** 账户流水数据访问。 */
     private final FinanceEntryRepository entries;
 
     /** 注入账本、账户与流水依赖。 */
+    @org.springframework.beans.factory.annotation.Autowired
     public FinanceAccountService(FinanceBookService bookService, FinanceAccountRepository accounts,
-            FinanceEntryRepository entries) {
+            FinanceEntryRepository entries, com.muqiu.managentcenter.common.privacy.PrivacyCipher cipher,
+            com.muqiu.managentcenter.common.privacy.SourceFingerprint fingerprints) {
         this.bookService = bookService;
         this.accounts = accounts;
         this.entries = entries;
+        this.cipher = cipher;
+        this.fingerprints = fingerprints;
     }
 
-    /** 查询账户列表，可按启用状态过滤。 */
-    @Transactional
+    /** 无加密器的便捷构造：只允许不带备注的读取场景（测试与只读聚合）。 */
+    public FinanceAccountService(FinanceBookService bookService, FinanceAccountRepository accounts,
+            FinanceEntryRepository entries) {
+        this(bookService, accounts, entries, null, null);
+    }
+
+    /** 兼容构造：只提供加密器（无盲索引），名称仍可用但唯一性依赖旧约束。 */
+    public FinanceAccountService(FinanceBookService bookService, FinanceAccountRepository accounts,
+            FinanceEntryRepository entries, com.muqiu.managentcenter.common.privacy.PrivacyCipher cipher) {
+        this(bookService, accounts, entries, cipher, new com.muqiu.managentcenter.common.privacy.SourceFingerprint(
+                new com.muqiu.managentcenter.common.privacy.PrivacyKeyProvider("dev",
+                        java.util.Base64.getEncoder().encodeToString(new byte[32]),
+                        java.util.Base64.getEncoder().encodeToString(new byte[32]))));
+    }
+
+    /** 查询账户列表，可按启用状态过滤；首次无可用历史基准默认账户时自动初始化。 */
     public List<AccountView> list(Integer status) {
         BookContext book = bookService.currentBook();
-        return accounts.listByBook(book.id(), status).stream().map(this::toView).toList();
+        List<FinanceAccountRepository.AccountRow> rows = accounts.listByBook(book.id(), status);
+        if ((status == null || status == EnableStatus.ENABLED.code())
+                && rows.stream().noneMatch(r -> r.status() == EnableStatus.ENABLED.code()
+                        && !r.openingBalanceAt().isAfter(LocalDateTime.of(2000, 1, 2, 0, 0)))) {
+            ensureDefaultAccount(book.id());
+            rows = accounts.listByBook(book.id(), status);
+        }
+        return rows.stream().map(this::toView).toList();
+    }
+
+    /** 返回账本下全部钱包 ID 到解密名称的映射，供流水与统计视图补全钱包名。 */
+    public java.util.Map<Long, String> nameMap(long bookId) {
+        java.util.Map<Long, String> map = new java.util.HashMap<>();
+        for (FinanceAccountRepository.AccountRow row : accounts.listByBook(bookId, null)) {
+            if (row.name() != null) {
+                map.put(row.id(), row.name());
+            }
+        }
+        return map;
+    }
+
+    /** 确保账本下存在基准时间为 2000-01-01 的默认托管账户，兼容历史微信/支付宝账单导入。 */
+    @Transactional
+    public long ensureDefaultAccount(long bookId) {
+        LocalDateTime baseline = LocalDateTime.of(2000, 1, 1, 0, 0);
+        LocalDateTime cutoff = LocalDateTime.of(2000, 1, 2, 0, 0);
+        List<FinanceAccountRepository.AccountRow> enabled = accounts.listByBook(bookId, EnableStatus.ENABLED.code());
+        for (FinanceAccountRepository.AccountRow row : enabled) {
+            if (!row.openingBalanceAt().isAfter(cutoff)) {
+                return row.id();
+            }
+        }
+        String candidate = "默认账户";
+        for (int attempt = 0; attempt < 5; attempt++) {
+            String name = attempt == 0 ? candidate : candidate + "-" + (System.currentTimeMillis() % 100000 + attempt);
+            try {
+                return accounts.insert(bookId, encryptName(bookId, name), nameHmac(bookId, name),
+                        AccountType.E_WALLET.code(), BigDecimal.ZERO, baseline,
+                        null, null, 0, null);
+            } catch (DuplicateKeyException ignored) {
+                List<FinanceAccountRepository.AccountRow> retryList = accounts.listByBook(bookId, EnableStatus.ENABLED.code());
+                for (FinanceAccountRepository.AccountRow row : retryList) {
+                    if (!row.openingBalanceAt().isAfter(cutoff)) return row.id();
+                }
+            }
+        }
+        throw new ApiException(ErrorCode.CONFLICT);
+    }
+
+    /** 账户名称：密文 + HMAC 盲索引（唯一键落在盲索引上）。 */
+    private byte[] encryptName(long bookId, String name) {
+        return cipher.encrypt(name, com.muqiu.managentcenter.finance.repository.FinanceAccountRepository
+                .nameAad(bookId));
+    }
+
+    /** 名称盲索引：用指纹密钥 HMAC，库中不出现明文。 */
+    private byte[] nameHmac(long bookId, String name) {
+        return fingerprints.of(bookId, 0, 0, name);
+    }
+
+    /** 账户备注加密；空值表示清空。 */
+    private byte[] encryptRemark(long bookId, long accountId, String remark) {
+        String value = FinanceSupport.optionalText(remark, 255);
+        if (value != null && cipher == null) {
+            // 没有加密器时绝不明文落库。
+            throw new ApiException(ErrorCode.KEY_UNAVAILABLE);
+        }
+        return value == null ? null : cipher.encrypt(value,
+                com.muqiu.managentcenter.finance.repository.FinanceAccountRepository
+                        .remarkAad(bookId, accountId));
     }
 
     /** 新增账户，同账本内名称唯一。 */
@@ -62,10 +153,17 @@ public class FinanceAccountService {
         BigDecimal openingBalance = FinanceSupport.requireOpeningBalance(request.openingBalance());
         LocalDateTime openingAt = requireBaseline(request.openingBalanceAt());
         try {
-            long id = accounts.insert(book.id(), name, type.code(), openingBalance, openingAt,
+            String remark = FinanceSupport.optionalText(request.remark(), 255);
+            long id = accounts.insert(book.id(), encryptName(book.id(), name), nameHmac(book.id(), name),
+                    type.code(), openingBalance, openingAt,
                     FinanceSupport.optionalText(request.icon(), 64), FinanceSupport.optionalText(request.color(), 20),
-                    request.sortOrder() == null ? 0 : request.sortOrder(),
-                    FinanceSupport.optionalText(request.remark(), 255));
+                    request.sortOrder() == null ? 0 : request.sortOrder(), null);
+            // AAD 需要账户 ID，插入后补写密文备注。
+            if (remark != null) {
+                accounts.updateRemarkCipher(book.id(), id, cipher.encrypt(remark,
+                        com.muqiu.managentcenter.finance.repository.FinanceAccountRepository
+                                .remarkAad(book.id(), id)));
+            }
             log.info("[记账] 新增账户待提交 bookId={} accountId={} accountType={}", book.id(), id, type.code());
             return toView(requireRow(book.id(), id));
         } catch (DuplicateKeyException duplicate) {
@@ -108,10 +206,11 @@ public class FinanceAccountService {
             throw new ApiException(ErrorCode.RECORD_TIME_INVALID, "存在早于新基准时间的交易，请先处理这些交易");
         }
         try {
-            if (accounts.updateWithVersion(book.id(), id, version, name, type.code(), openingBalance, openingAt,
+            if (accounts.updateWithVersion(book.id(), id, version, encryptName(book.id(), name),
+                    nameHmac(book.id(), name), type.code(), openingBalance, openingAt,
                     FinanceSupport.optionalText(request.icon(), 64), FinanceSupport.optionalText(request.color(), 20),
                     request.sortOrder() == null ? 0 : request.sortOrder(),
-                    FinanceSupport.optionalText(request.remark(), 255)) != 1) {
+                    encryptRemark(book.id(), id, request.remark())) != 1) {
                 throw new ApiException(ErrorCode.CONFLICT);
             }
         } catch (DuplicateKeyException duplicate) {
@@ -219,3 +318,4 @@ public class FinanceAccountService {
                 row.status(), Long.toString(row.version()));
     }
 }
+

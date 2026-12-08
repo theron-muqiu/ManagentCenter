@@ -14,6 +14,7 @@ public record UpdateTransactionRequest(
         /** 分类 ID，收入与支出必填。 */ @Size(max = 19) String categoryId,
         /** 转出账户 ID。 */ @Size(max = 19) String fromAccountId,
         /** 转入账户 ID。 */ @Size(max = 19) String toAccountId,
+        /** 支付渠道 ID，收入与支出必填。 */ @Size(max = 19) String channelId,
         /** 退款关联的原支出 ID。 */ @Size(max = 19) String relatedTransactionId,
         /** 交易时间，UTC ISO 8601。 */ @NotBlank @Size(max = 40) String occurredAt,
         /** 商户。 */ @Size(max = 128) String merchant,

@@ -9,10 +9,10 @@ import com.muqiu.managentcenter.finance.dto.CreateTransactionRequest;
 import com.muqiu.managentcenter.finance.dto.CreateTransferRequest;
 import com.muqiu.managentcenter.finance.dto.TransactionQuery;
 import com.muqiu.managentcenter.finance.dto.UpdateTransactionRequest;
-import com.muqiu.managentcenter.finance.enums.AdjustmentDirection;
-import com.muqiu.managentcenter.finance.enums.CategoryType;
-import com.muqiu.managentcenter.finance.enums.TransactionSource;
-import com.muqiu.managentcenter.finance.enums.TransactionType;
+import com.muqiu.managentcenter.common.enums.finance.AdjustmentDirection;
+import com.muqiu.managentcenter.common.enums.finance.CategoryType;
+import com.muqiu.managentcenter.common.enums.finance.TransactionSource;
+import com.muqiu.managentcenter.common.enums.finance.TransactionType;
 import com.muqiu.managentcenter.finance.repository.FinanceAccountRepository;
 import com.muqiu.managentcenter.finance.repository.FinanceBookRepository;
 import com.muqiu.managentcenter.finance.repository.FinanceCategoryRepository;
@@ -66,28 +66,54 @@ public class FinanceTransactionService {
     private final FinanceEntryRepository entries;
     /** 流水构建。 */
     private final TransactionEntryBuilder entryBuilder;
+    /** 支付渠道业务（兼容单测可空）。 */
+    private final FinanceChannelService channelService;
+    /** 隐私加密：商户与备注按账本+幂等键绑定 AAD。 */
+    private final com.muqiu.managentcenter.common.privacy.PrivacyCipher cipher;
 
-    /** 注入交易相关依赖。 */
-    public FinanceTransactionService(FinanceBookService bookService, FinanceAccountService accountService,
+    /** 兼容既有单测的 10 参构造。 */
+    public FinanceTransactionService(
+            com.muqiu.managentcenter.common.privacy.PrivacyCipher cipher, FinanceBookService bookService,
+            FinanceAccountService accountService,
             FinanceCategoryService categoryService, FinanceCategoryRepository categoryRepository,
             FinanceAccountRepository accounts, FinanceBookRepository books,
             FinanceTransactionRepository transactions, FinanceEntryRepository entries,
             TransactionEntryBuilder entryBuilder) {
+        this(cipher, bookService, accountService, categoryService, categoryRepository, accounts, books,
+                transactions, entries, entryBuilder, null);
+    }
+
+    /** 注入交易相关依赖。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    public FinanceTransactionService(
+            com.muqiu.managentcenter.common.privacy.PrivacyCipher cipher, FinanceBookService bookService,
+            FinanceAccountService accountService,
+            FinanceCategoryService categoryService, FinanceCategoryRepository categoryRepository,
+            FinanceAccountRepository accounts, FinanceBookRepository books,
+            FinanceTransactionRepository transactions, FinanceEntryRepository entries,
+            TransactionEntryBuilder entryBuilder, FinanceChannelService channelService) {
         this.bookService = bookService;
         this.accountService = accountService;
         this.categoryService = categoryService;
         this.categoryRepository = categoryRepository;
         this.accounts = accounts;
         this.books = books;
+        this.cipher = cipher;
         this.transactions = transactions;
         this.entries = entries;
         this.entryBuilder = entryBuilder;
+        this.channelService = channelService;
     }
 
     /** 新增收入或支出。 */
     @Transactional
     public TransactionView createIncomeOrExpense(CreateTransactionRequest request) {
-        BookContext book = bookService.currentBook();
+        return createIncomeOrExpense(bookService.currentBook(), request);
+    }
+
+    /** 指定账本新增收入或支出，供后台任务复用同一校验与写入内核。 */
+    @Transactional
+    public TransactionView createIncomeOrExpense(BookContext book, CreateTransactionRequest request) {
         TransactionType type = TransactionType.of(request.type());
         if (type != TransactionType.INCOME && type != TransactionType.EXPENSE) {
             throw new ApiException(ErrorCode.INVALID_INPUT);
@@ -95,51 +121,79 @@ public class FinanceTransactionService {
         BigDecimal amount = FinanceSupport.requireAmount(request.amount());
         long categoryId = parseId(request.categoryId());
         long accountId = parseId(request.accountId());
+        long channelId = parseId(request.channelId());
         LocalDateTime occurredAt = requireOccurredAt(request.occurredAt());
-        TransactionView existing = existingByRequestId(book.id(), request.requestId());
-        if (existing != null) return existing;
+        var duplicate = transactions.findByRequestId(book.id(), request.requestId());
+        if (duplicate != null) {
+            requireSameContent(duplicate, type.code(), amount, categoryId,
+                    type == TransactionType.INCOME ? null : accountId,
+                    type == TransactionType.INCOME ? accountId : null, occurredAt);
+            return view(duplicate, null);
+        }
         categoryService.requireUsableCategory(book.id(), categoryId,
                 type == TransactionType.INCOME ? CategoryType.INCOME : CategoryType.EXPENSE);
         FinanceAccountRepository.AccountRow account = accountService.requireEnabledAccount(book.id(), accountId);
-        requireNotBeforeBaseline(occurredAt, account.openingBalanceAt());
+        if (channelService != null) {
+            channelService.requireEnabled(book.id(), channelId);
+        }
         boolean income = type == TransactionType.INCOME;
         List<EntryDraft> drafts = income ? entryBuilder.forIncome(accountId, amount)
                 : entryBuilder.forExpense(accountId, amount);
-        return insert(book, type, amount, categoryId, income ? null : accountId, income ? accountId : null, null,
-                occurredAt, FinanceSupport.optionalText(request.merchant(), FinanceSupport.MERCHANT_MAX_LENGTH),
-                FinanceSupport.optionalText(request.remark(), FinanceSupport.REMARK_MAX_LENGTH),
-                request.requestId(), drafts);
+        return insert(book, new PostingCommand(type, amount, categoryId, income ? null : accountId,
+                income ? accountId : null, channelId, null, occurredAt,
+                FinanceSupport.optionalPrivateText(request.merchant(), FinanceSupport.MERCHANT_MAX_LENGTH),
+                FinanceSupport.optionalPrivateText(request.remark(), FinanceSupport.REMARK_MAX_LENGTH),
+                request.requestId(), TransactionSource.MANUAL.code(), drafts));
     }
 
     /** 新增转账，生成一出一入两条流水。 */
     @Transactional
     public TransactionView createTransfer(CreateTransferRequest request) {
-        BookContext book = bookService.currentBook();
+        return createTransfer(bookService.currentBook(), request);
+    }
+
+    /** 指定账本新增转账，供后台任务复用。 */
+    @Transactional
+    public TransactionView createTransfer(BookContext book, CreateTransferRequest request) {
         BigDecimal amount = FinanceSupport.requireAmount(request.amount());
         long fromId = parseId(request.fromAccountId());
         long toId = parseId(request.toAccountId());
         if (fromId == toId) throw new ApiException(ErrorCode.TRANSFER_ACCOUNT_INVALID);
         LocalDateTime occurredAt = requireOccurredAt(request.occurredAt());
-        TransactionView existing = existingByRequestId(book.id(), request.requestId());
-        if (existing != null) return existing;
-        FinanceAccountRepository.AccountRow from = accountService.requireEnabledAccount(book.id(), fromId);
-        FinanceAccountRepository.AccountRow to = accountService.requireEnabledAccount(book.id(), toId);
-        requireNotBeforeBaseline(occurredAt, from.openingBalanceAt());
-        requireNotBeforeBaseline(occurredAt, to.openingBalanceAt());
-        return insert(book, TransactionType.TRANSFER, amount, null, fromId, toId, null, occurredAt, null,
-                FinanceSupport.optionalText(request.remark(), FinanceSupport.REMARK_MAX_LENGTH),
-                request.requestId(), entryBuilder.forTransfer(fromId, toId, amount));
+        var duplicateTransfer = transactions.findByRequestId(book.id(), request.requestId());
+        if (duplicateTransfer != null) {
+            requireSameContent(duplicateTransfer, TransactionType.TRANSFER.code(), amount, null, fromId, toId,
+                    occurredAt);
+            return view(duplicateTransfer, null);
+        }
+        accountService.requireEnabledAccount(book.id(), fromId);
+        accountService.requireEnabledAccount(book.id(), toId);
+        return insert(book, new PostingCommand(TransactionType.TRANSFER, amount, null, fromId, toId, null, null, occurredAt,
+                null, FinanceSupport.optionalPrivateText(request.remark(), FinanceSupport.REMARK_MAX_LENGTH),
+                request.requestId(), TransactionSource.MANUAL.code(), entryBuilder.forTransfer(fromId, toId, amount)));
     }
 
     /** 新增退款，行锁保护下校验累计退款上限并继承原支出分类。 */
     @Transactional
     public TransactionView createRefund(long originalId, CreateRefundRequest request) {
-        BookContext book = bookService.currentBook();
+        return createRefund(bookService.currentBook(), originalId, request);
+    }
+
+    /** 指定账本新增退款，供后台任务复用。 */
+    @Transactional
+    public TransactionView createRefund(BookContext book, long originalId, CreateRefundRequest request) {
         BigDecimal amount = FinanceSupport.requireAmount(request.amount());
         long toId = parseId(request.toAccountId());
         LocalDateTime occurredAt = requireOccurredAt(request.occurredAt());
-        TransactionView existing = existingByRequestId(book.id(), request.requestId());
-        if (existing != null) return existing;
+        var duplicateRefund = transactions.findByRequestId(book.id(), request.requestId());
+        if (duplicateRefund != null) {
+            requireSameContent(duplicateRefund, TransactionType.REFUND.code(), amount, null, null, toId, occurredAt);
+            if (duplicateRefund.relatedTransactionId() == null
+                    || duplicateRefund.relatedTransactionId() != originalId) {
+                throw new ApiException(ErrorCode.IDEMPOTENCY_CONFLICT, "相同幂等键提交了不同内容");
+            }
+            return view(duplicateRefund, null);
+        }
         FinanceTransactionRepository.Row original = requireRow(book.id(), originalId);
         requireRefundableExpense(original);
         accountService.requireEnabledAccount(book.id(), toId);
@@ -150,28 +204,41 @@ public class FinanceTransactionService {
         if (amount.compareTo(remaining) > 0) {
             throw new ApiException(ErrorCode.REFUND_EXCEEDED, "退款金额超过剩余可退金额 " + FinanceSupport.money(remaining));
         }
-        requireNotBeforeBaseline(occurredAt, original.occurredAt());
-        return insert(book, TransactionType.REFUND, amount, original.categoryId(), null, toId, originalId, occurredAt,
-                null, FinanceSupport.optionalText(request.remark(), FinanceSupport.REMARK_MAX_LENGTH),
-                request.requestId(), entryBuilder.forRefund(toId, amount));
+        if (occurredAt.isBefore(original.occurredAt())) {
+            throw new ApiException(ErrorCode.RECORD_TIME_INVALID, "退款时间不能早于原交易时间");
+        }
+        return insert(book, new PostingCommand(TransactionType.REFUND, amount, original.categoryId(), null, toId,
+                null, originalId, occurredAt, null,
+                FinanceSupport.optionalPrivateText(request.remark(), FinanceSupport.REMARK_MAX_LENGTH),
+                request.requestId(), TransactionSource.MANUAL.code(), entryBuilder.forRefund(toId, amount)));
     }
 
     /** 新增账户调整，只改变账户余额，不进入收支与分类统计。 */
     @Transactional
     public TransactionView createAdjustment(long accountId, CreateAdjustmentRequest request) {
-        BookContext book = bookService.currentBook();
+        return createAdjustment(bookService.currentBook(), accountId, request);
+    }
+
+    /** 指定账本新增账户调整，供后台任务复用。 */
+    @Transactional
+    public TransactionView createAdjustment(BookContext book, long accountId, CreateAdjustmentRequest request) {
         AdjustmentDirection direction = AdjustmentDirection.of(request.direction());
         BigDecimal amount = FinanceSupport.requireAmount(request.amount());
         LocalDateTime occurredAt = requireOccurredAt(request.occurredAt());
-        TransactionView existing = existingByRequestId(book.id(), request.requestId());
-        if (existing != null) return existing;
-        FinanceAccountRepository.AccountRow account = accountService.requireEnabledAccount(book.id(), accountId);
-        requireNotBeforeBaseline(occurredAt, account.openingBalanceAt());
+        boolean increaseDirection = direction == AdjustmentDirection.INCREASE;
+        var duplicateAdjustment = transactions.findByRequestId(book.id(), request.requestId());
+        if (duplicateAdjustment != null) {
+            requireSameContent(duplicateAdjustment, TransactionType.ADJUSTMENT.code(), amount, null,
+                    increaseDirection ? null : accountId, increaseDirection ? accountId : null, occurredAt);
+            return view(duplicateAdjustment, null);
+        }
+        accountService.requireEnabledAccount(book.id(), accountId);
         boolean increase = direction == AdjustmentDirection.INCREASE;
-        return insert(book, TransactionType.ADJUSTMENT, amount, null, increase ? null : accountId,
-                increase ? accountId : null, null, occurredAt, null,
-                FinanceSupport.optionalText(request.remark(), FinanceSupport.REMARK_MAX_LENGTH),
-                request.requestId(), entryBuilder.forAdjustment(accountId, direction, amount));
+        return insert(book, new PostingCommand(TransactionType.ADJUSTMENT, amount, null,
+                increase ? null : accountId, increase ? accountId : null, null, null, occurredAt, null,
+                FinanceSupport.optionalPrivateText(request.remark(), FinanceSupport.REMARK_MAX_LENGTH),
+                request.requestId(), TransactionSource.MANUAL.code(),
+                entryBuilder.forAdjustment(accountId, direction, amount)));
     }
 
     /** 修改交易，允许变更类型并重建账户流水。 */
@@ -189,37 +256,56 @@ public class FinanceTransactionService {
                 && transactions.countRefunds(book.id(), id) > 0 && target != TransactionType.EXPENSE) {
             throw new ApiException(ErrorCode.FINANCE_RELATION_CONFLICT, "该支出存在有效退款，不能改为非支出类型");
         }
-        String merchant = FinanceSupport.optionalText(request.merchant(), FinanceSupport.MERCHANT_MAX_LENGTH);
-        String remark = FinanceSupport.optionalText(request.remark(), FinanceSupport.REMARK_MAX_LENGTH);
+        String merchant = FinanceSupport.optionalPrivateText(request.merchant(), FinanceSupport.MERCHANT_MAX_LENGTH);
+        String remark = FinanceSupport.optionalPrivateText(request.remark(), FinanceSupport.REMARK_MAX_LENGTH);
+        if (remark == null) {
+            // 省略/空值保留原备注（与商户一致）：新写入后明文字段为空，必须解密读取。
+            remark = decryptText(current.bookId(), current.requestId(), current.remarkCipher(), current.remark());
+        }
         Long categoryId = null;
         Long fromId = null;
         Long toId = null;
+        Long channelId = null;
         Long relatedId = null;
         List<EntryDraft> drafts;
         switch (target) {
             case INCOME -> {
                 categoryId = parseId(request.categoryId());
                 toId = parseId(request.toAccountId());
+                channelId = parseId(request.channelId());
                 categoryService.requireUsableCategory(book.id(), categoryId, CategoryType.INCOME);
-                requireNotBeforeBaseline(occurredAt, accountService.requireEnabledAccount(book.id(), toId).openingBalanceAt());
+                accountService.requireEnabledAccount(book.id(), toId);
+                if (channelService != null) channelService.requireEnabled(book.id(), channelId);
                 drafts = entryBuilder.forIncome(toId, amount);
-                merchant = merchant == null ? current.merchant() : merchant;
+                // 保留原值必须走解密读取：明文字段在新写入后为 NULL。
+                merchant = merchant == null ? decryptText(current.bookId(), current.requestId(),
+                        current.merchantCipher(), current.merchant()) : merchant;
             }
             case EXPENSE -> {
                 categoryId = parseId(request.categoryId());
                 fromId = parseId(request.fromAccountId());
+                channelId = parseId(request.channelId());
                 categoryService.requireUsableCategory(book.id(), categoryId, CategoryType.EXPENSE);
-                requireNotBeforeBaseline(occurredAt, accountService.requireEnabledAccount(book.id(), fromId).openingBalanceAt());
+                accountService.requireEnabledAccount(book.id(), fromId);
+                if (channelService != null) channelService.requireEnabled(book.id(), channelId);
+                // 已发生退款时，新金额不得低于已退合计，否则退款会超过原支出。
+                BigDecimal refundedTotal = transactions.sumRefunds(book.id(), id);
+                if (refundedTotal.signum() > 0 && amount.compareTo(refundedTotal) < 0) {
+                    throw new ApiException(ErrorCode.FINANCE_RELATION_CONFLICT,
+                            "金额不能低于已退款合计 " + FinanceSupport.money(refundedTotal));
+                }
                 drafts = entryBuilder.forExpense(fromId, amount);
-                merchant = merchant == null ? current.merchant() : merchant;
+                // 保留原值必须走解密读取：明文字段在新写入后为 NULL。
+                merchant = merchant == null ? decryptText(current.bookId(), current.requestId(),
+                        current.merchantCipher(), current.merchant()) : merchant;
             }
             case TRANSFER -> {
                 merchant = null;
                 fromId = parseId(request.fromAccountId());
                 toId = parseId(request.toAccountId());
                 if (fromId.equals(toId)) throw new ApiException(ErrorCode.TRANSFER_ACCOUNT_INVALID);
-                requireNotBeforeBaseline(occurredAt, accountService.requireEnabledAccount(book.id(), fromId).openingBalanceAt());
-                requireNotBeforeBaseline(occurredAt, accountService.requireEnabledAccount(book.id(), toId).openingBalanceAt());
+                accountService.requireEnabledAccount(book.id(), fromId);
+                accountService.requireEnabledAccount(book.id(), toId);
                 drafts = entryBuilder.forTransfer(fromId, toId, amount);
             }
             case REFUND -> {
@@ -230,7 +316,7 @@ public class FinanceTransactionService {
                 requireRefundableExpense(original);
                 categoryId = original.categoryId();
                 toId = parseId(request.toAccountId());
-                requireNotBeforeBaseline(occurredAt, accountService.requireEnabledAccount(book.id(), toId).openingBalanceAt());
+                accountService.requireEnabledAccount(book.id(), toId);
                 BigDecimal refunded = transactions.sumRefundsExcluding(book.id(), relatedId, id);
                 BigDecimal remaining = original.amount().subtract(refunded);
                 if (amount.compareTo(remaining) > 0) {
@@ -246,16 +332,19 @@ public class FinanceTransactionService {
                     throw new ApiException(ErrorCode.INVALID_INPUT, "账户调整必须且只能指定一个方向");
                 }
                 long accountId = fromId == null ? toId : fromId;
-                requireNotBeforeBaseline(occurredAt, accountService.requireEnabledAccount(book.id(), accountId).openingBalanceAt());
+                accountService.requireEnabledAccount(book.id(), accountId);
                 drafts = entryBuilder.forAdjustment(accountId,
                         fromId == null ? AdjustmentDirection.INCREASE : AdjustmentDirection.DECREASE, amount);
             }
             default -> throw new ApiException(ErrorCode.INVALID_INPUT);
         }
+        String privacyKey = current.requestId();
         if (transactions.updateWithVersion(book.id(), id, version, target.code(), amount, categoryId, fromId, toId,
-                relatedId, occurredAt, merchant, remark) != 1) {
+                channelId, relatedId, occurredAt, encryptText(book.id(), privacyKey, merchant),
+                encryptText(book.id(), privacyKey, remark)) != 1) {
             throw new ApiException(ErrorCode.CONFLICT);
         }
+        lockAccountsAscending(book.id(), drafts);
         entries.deleteByTransaction(id);
         entries.insertBatch(book.id(), id, drafts);
         log.info("[记账] 修改交易待提交 bookId={} transactionId={} targetType={} version={}",
@@ -301,32 +390,97 @@ public class FinanceTransactionService {
     @Transactional
     public PageData<TransactionView> list(TransactionQuery query) {
         BookContext book = bookService.currentBook();
-        LocalDateTime from;
-        LocalDateTime to;
-        boolean hasMonth = query.month() != null && !query.month().isBlank();
-        if (hasMonth || (query.from() == null && query.to() == null)) {
-            YearMonth month = hasMonth ? FinanceSupport.requireMonth(query.month()) : FinanceSupport.currentMonth(book.zone());
-            FinanceSupport.MonthRange range = FinanceSupport.monthRange(month, book.zone());
-            from = range.from();
-            to = range.toExclusive();
-        } else {
-            from = query.from() == null ? null : FinanceSupport.toUtc(FinanceSupport.requireInstant(query.from()));
-            to = query.to() == null ? null : FinanceSupport.toUtc(FinanceSupport.requireInstant(query.to()));
-            if (from != null && to != null && !to.isAfter(from)) throw new ApiException(ErrorCode.INVALID_INPUT);
+        if (query.keyword() != null && !query.keyword().isBlank()) {
+            // GET 关键字检索已下线（明文列不再写入），请改用 POST /transactions/query。
+            throw new ApiException(ErrorCode.INVALID_INPUT, "关键字检索请使用显式查询接口");
         }
+        var range = resolveRange(book, query);
+        LocalDateTime from = range.from();
+        LocalDateTime to = range.toExclusive();
         Long type = query.type() == null ? null : (long) TransactionType.of(query.type()).code();
         List<Long> categoryIds = resolveCategoryIds(book.id(), query.categoryId());
         Long accountId = query.accountId() == null || query.accountId().isBlank() ? null : parseId(query.accountId());
+        Long channelId = query.channelId() == null || query.channelId().isBlank() ? null : parseId(query.channelId());
         String keyword = FinanceSupport.optionalText(query.keyword(), 100);
-        long total = transactions.count(book.id(), from, to, type, categoryIds, accountId, keyword);
-        List<Long> ids = transactions.pageIds(book.id(), from, to, type, categoryIds, accountId, keyword,
+        long total = transactions.count(book.id(), from, to, type, categoryIds, accountId, channelId, keyword);
+        List<Long> ids = transactions.pageIds(book.id(), from, to, type, categoryIds, accountId, channelId, keyword,
                 query.page(), query.size());
+        var accountNames = accountService.nameMap(book.id());
         List<TransactionView> items = new ArrayList<>();
         for (Long id : ids) {
             FinanceTransactionRepository.Row row = transactions.find(book.id(), id);
-            if (row != null) items.add(view(row, null));
+            if (row != null) items.add(view(row, null, accountNames));
         }
         return new PageData<>(items, total, query.page(), query.size());
+    }
+
+    /** 解析查询时间范围：优先月份，其次自定义区间，缺省当月。 */
+    private FinanceSupport.MonthRange resolveRange(BookContext book, TransactionQuery query) {
+        boolean hasMonth = query.month() != null && !query.month().isBlank();
+        if (hasMonth || (query.from() == null && query.to() == null)) {
+            YearMonth month = hasMonth ? FinanceSupport.requireMonth(query.month())
+                    : FinanceSupport.currentMonth(book.zone());
+            return FinanceSupport.monthRange(month, book.zone());
+        }
+        LocalDateTime start = query.from() == null || query.from().isBlank() ? null : parseRangeDate(query.from(), book.zone(), false);
+        LocalDateTime end = query.to() == null || query.to().isBlank() ? null : parseRangeDate(query.to(), book.zone(), true);
+        if (start != null && end != null && !end.isAfter(start)) {
+            throw new ApiException(ErrorCode.INVALID_INPUT);
+        }
+        return new FinanceSupport.MonthRange(start, end);
+    }
+
+    /** 解析查询起止日期：兼容 YYYY-MM-DD 本地日界限与 UTC ISO-8601。 */
+    private LocalDateTime parseRangeDate(String raw, java.time.ZoneId zone, boolean endExclusive) {
+        String trimmed = raw.strip();
+        if (trimmed.length() == 10 && trimmed.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            LocalDate date = LocalDate.parse(trimmed);
+            LocalDate target = endExclusive ? date.plusDays(1) : date;
+            return FinanceSupport.toUtc(target.atStartOfDay(zone).toInstant());
+        }
+        return FinanceSupport.toUtc(FinanceSupport.requireInstant(trimmed));
+    }
+
+    /** 显式检索上限：候选窗口内解密匹配，超出部分不参与（避免无界解密）。 */
+    private static final int SEARCH_CANDIDATE_LIMIT = 5000;
+
+    /**
+     * 显式检索：按非敏感条件取候选，服务端解密商户/备注后匹配关键字，再在结果内分页。
+     * 计数与分页都作用于**已匹配集合**，不存在“分页后过滤”造成的假完整。
+     */
+    @Transactional(readOnly = true)
+    public PageData<TransactionView> search(TransactionQuery query) {
+        BookContext book = bookService.currentBook();
+        if (query.size() < 1 || query.size() > 100 || query.page() < 1) {
+            throw new ApiException(ErrorCode.INVALID_INPUT);
+        }
+        String keyword = FinanceSupport.optionalText(query.keyword(), 100);
+        var range = resolveRange(book, query);
+        Long type = query.type() == null ? null : (long) TransactionType.of(query.type()).code();
+        List<Long> categoryIds = resolveCategoryIds(book.id(), query.categoryId());
+        Long accountId = query.accountId() == null || query.accountId().isBlank() ? null
+                : parseId(query.accountId());
+        Long channelId = query.channelId() == null || query.channelId().isBlank() ? null
+                : parseId(query.channelId());
+        if (keyword == null) {
+            return list(new TransactionQuery(query.month(), query.from(), query.to(), query.type(),
+                    query.categoryId(), query.accountId(), query.channelId(), null, query.page(), query.size()));
+        }
+        var candidates = transactions.listCandidates(book.id(), range.from(), range.toExclusive(), type, categoryIds,
+                accountId, channelId, SEARCH_CANDIDATE_LIMIT);
+        var accountNames = accountService.nameMap(book.id());
+        String needle = keyword.toLowerCase(java.util.Locale.ROOT);
+        List<TransactionView> matched = new ArrayList<>();
+        for (FinanceTransactionRepository.Row row : candidates) {
+            String merchant = decryptText(row.bookId(), row.requestId(), row.merchantCipher(), row.merchant());
+            String remark = decryptText(row.bookId(), row.requestId(), row.remarkCipher(), row.remark());
+            boolean hit = (merchant != null && merchant.toLowerCase(java.util.Locale.ROOT).contains(needle))
+                    || (remark != null && remark.toLowerCase(java.util.Locale.ROOT).contains(needle));
+            if (hit) matched.add(view(row, null, accountNames));
+        }
+        int from = Math.min((query.page() - 1) * query.size(), matched.size());
+        int to = Math.min(from + query.size(), matched.size());
+        return new PageData<>(matched.subList(from, to), matched.size(), query.page(), query.size());
     }
 
     /** 查询交易详情，含流水与原支出可退金额。 */
@@ -347,11 +501,18 @@ public class FinanceTransactionService {
     /** 查询最近若干笔有效交易，供财务总览使用。 */
     @Transactional
     public List<TransactionView> recent(long bookId, int limit) {
-        List<Long> ids = transactions.pageIds(bookId, null, null, null, null, null, null, 1, limit);
+        return viewsByIds(bookId, transactions.pageIds(bookId, null, null, null, null, null, null, null, 1, limit));
+    }
+
+    /** 按交易 ID 顺序装配视图并解密商户与备注，供统计面板高额消费列表复用。 */
+    @Transactional(readOnly = true)
+    public List<TransactionView> viewsByIds(long bookId, List<Long> ids) {
+        if (ids == null || ids.isEmpty()) return List.of();
+        var accountNames = accountService.nameMap(bookId);
         List<TransactionView> views = new ArrayList<>();
         for (Long id : ids) {
             FinanceTransactionRepository.Row row = transactions.find(bookId, id);
-            if (row != null) views.add(view(row, null));
+            if (row != null) views.add(view(row, null, accountNames));
         }
         return views;
     }
@@ -375,17 +536,29 @@ public class FinanceTransactionService {
     }
 
     /** 统一写入交易与流水，幂等标识重复时返回首次结果。 */
-    private TransactionView insert(BookContext book, TransactionType type, BigDecimal amount, Long categoryId,
-            Long fromAccountId, Long toAccountId, Long relatedTransactionId, LocalDateTime occurredAt,
-            String merchant, String remark, String requestId, List<EntryDraft> drafts) {
+    private TransactionView insert(BookContext book, PostingCommand command) {
+        TransactionType type = command.type();
+        BigDecimal amount = command.amount();
+        Long categoryId = command.categoryId();
+        Long fromAccountId = command.fromAccountId();
+        Long toAccountId = command.toAccountId();
+        Long relatedTransactionId = command.relatedTransactionId();
+        LocalDateTime occurredAt = command.occurredAt();
+        String merchant = command.merchant();
+        String remark = command.remark();
+        String requestId = command.requestId();
+        List<EntryDraft> drafts = command.drafts();
         books.lockById(book.id());
+        // 锁序与导入路径一致：账本 → 账户（ID 升序）→ 交易/流水，避免两侧交叉死锁。
+        lockAccountsAscending(book.id(), drafts);
         String prefix = NUMBER_PREFIX + LocalDate.now(book.zone()).format(DateTimeFormatter.BASIC_ISO_DATE);
         String transactionNo = transactions.nextTransactionNo(book.id(), prefix);
         long id;
         try {
             id = transactions.insert(book.id(), transactionNo, type.code(), amount, categoryId, fromAccountId,
-                    toAccountId, relatedTransactionId, occurredAt, merchant, remark, TransactionSource.MANUAL.code(),
-                    requestId);
+                    toAccountId, command.channelId(), relatedTransactionId, occurredAt,
+                    encryptText(book.id(), requestId, merchant), encryptText(book.id(), requestId, remark),
+                    command.source(), requestId);
         } catch (DuplicateKeyException duplicate) {
             TransactionView existing = existingByRequestId(book.id(), requestId);
             if (existing != null) return existing;
@@ -400,6 +573,21 @@ public class FinanceTransactionService {
     private TransactionView existingByRequestId(long bookId, String requestId) {
         FinanceTransactionRepository.Row row = transactions.findByRequestId(bookId, requestId);
         return row == null ? null : view(row, null);
+    }
+
+    /**
+     * 幂等键内容一致性：同一 requestId 已存在记录时，业务内容必须一致，
+     * 否则视为“同键不同内容”冲突，不能静默返回旧记录。
+     */
+    private void requireSameContent(FinanceTransactionRepository.Row existing, int type, BigDecimal amount,
+            Long categoryId, Long fromAccountId, Long toAccountId, LocalDateTime occurredAt) {
+        boolean same = existing.transactionType() == type
+                && existing.amount().compareTo(amount) == 0
+                && java.util.Objects.equals(existing.categoryId(), categoryId)
+                && java.util.Objects.equals(existing.fromAccountId(), fromAccountId)
+                && java.util.Objects.equals(existing.toAccountId(), toAccountId)
+                && java.util.Objects.equals(existing.occurredAt(), occurredAt);
+        if (!same) throw new ApiException(ErrorCode.IDEMPOTENCY_CONFLICT, "相同幂等键提交了不同内容");
     }
 
     /** 计算本次保存涉及的账户是否出现负余额。 */
@@ -428,13 +616,6 @@ public class FinanceTransactionService {
         return FinanceSupport.toUtc(instant);
     }
 
-    /** 交易时间不得早于账户初始余额基准时间。 */
-    private void requireNotBeforeBaseline(LocalDateTime occurredAt, LocalDateTime baseline) {
-        if (occurredAt.isBefore(baseline)) {
-            throw new ApiException(ErrorCode.RECORD_TIME_INVALID, "交易时间早于账户初始余额基准时间");
-        }
-    }
-
     /** 解析分类筛选，一级分类包含其二级分类。 */
     private List<Long> resolveCategoryIds(long bookId, String rawCategoryId) {
         if (rawCategoryId == null || rawCategoryId.isBlank()) return List.of();
@@ -459,17 +640,57 @@ public class FinanceTransactionService {
         return view(requireRow(bookId, id), negativeWarning);
     }
 
-    /** 装配对外视图。 */
+    /** 装配对外视图（自动补全加密后的钱包名称）。 */
     private TransactionView view(FinanceTransactionRepository.Row row, Boolean negativeWarning) {
+        return view(row, negativeWarning, accountService.nameMap(row.bookId()));
+    }
+
+    /** 装配对外视图，优先使用解密后的钱包名称映射。 */
+    private TransactionView view(FinanceTransactionRepository.Row row, Boolean negativeWarning,
+            java.util.Map<Long, String> accountNames) {
+        String fromName = row.fromAccountId() == null ? null
+                : (accountNames != null && accountNames.get(row.fromAccountId()) != null
+                        ? accountNames.get(row.fromAccountId()) : row.fromAccountName());
+        String toName = row.toAccountId() == null ? null
+                : (accountNames != null && accountNames.get(row.toAccountId()) != null
+                        ? accountNames.get(row.toAccountId()) : row.toAccountName());
         return new TransactionView(Long.toString(row.id()), row.transactionNo(), row.transactionType(),
                 FinanceSupport.money(row.amount()),
                 row.categoryId() == null ? null : Long.toString(row.categoryId()), row.categoryName(),
                 row.parentCategoryId() == null ? null : Long.toString(row.parentCategoryId()), row.parentCategoryName(),
-                row.fromAccountId() == null ? null : Long.toString(row.fromAccountId()), row.fromAccountName(),
-                row.toAccountId() == null ? null : Long.toString(row.toAccountId()), row.toAccountName(),
+                row.fromAccountId() == null ? null : Long.toString(row.fromAccountId()), fromName,
+                row.toAccountId() == null ? null : Long.toString(row.toAccountId()), toName,
+                row.channelId() == null ? null : Long.toString(row.channelId()), row.channelName(),
                 row.relatedTransactionId() == null ? null : Long.toString(row.relatedTransactionId()),
-                FinanceSupport.toInstant(row.occurredAt()), row.merchant(), row.remark(), row.source(),
+                FinanceSupport.toInstant(row.occurredAt()),
+                decryptText(row.bookId(), row.requestId(), row.merchantCipher(), row.merchant()),
+                decryptText(row.bookId(), row.requestId(), row.remarkCipher(), row.remark()),
+                row.source(),
                 Long.toString(row.version()), negativeWarning);
+    }
+
+    /** 商户/备注 AAD：绑定账本与幂等键，跨账本或跨请求不可复用。 */
+    private String privacyAad(long bookId, String requestId) {
+        return bookId + "|transaction|" + requestId;
+    }
+
+    /** 加密可空隐私文本；空值返回 null，库中不留明文。 */
+    private byte[] encryptText(long bookId, String requestId, String value) {
+        return value == null ? null : cipher.encrypt(value, privacyAad(bookId, requestId));
+    }
+
+    /** 读取隐私文本：优先密文，历史明文行回退。 */
+    private String decryptText(long bookId, String requestId, byte[] cipherBytes, String legacyPlain) {
+        if (cipherBytes != null && cipherBytes.length > 0) {
+            return cipher.decrypt(cipherBytes, privacyAad(bookId, requestId));
+        }
+        return legacyPlain;
+    }
+
+    /** 按 ID 升序锁住本次涉及的所有账户。 */
+    private void lockAccountsAscending(long bookId, List<EntryDraft> drafts) {
+        drafts.stream().map(EntryDraft::accountId).distinct().sorted()
+                .forEach(accountId -> accounts.lockVersion(bookId, accountId));
     }
 
     /** 解析必填十进制标识。 */
@@ -500,3 +721,4 @@ public class FinanceTransactionService {
         }
     }
 }
+

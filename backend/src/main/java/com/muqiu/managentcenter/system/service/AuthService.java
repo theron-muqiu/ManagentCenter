@@ -64,7 +64,7 @@ public class AuthService {
                 UserAccount user = users.lockById(found.id());
                 com.muqiu.managentcenter.system.audit.AuditOutcome.recognizedLoginUser(user);
                 if (!encoder.matches(request.password(), user.passwordHash())) throw new ApiException(ErrorCode.LOGIN_FAILED);
-                if (user.status() != com.muqiu.managentcenter.system.enums.UserStatus.ENABLED.code()) throw new ApiException(ErrorCode.USER_DISABLED);
+                if (user.status() != com.muqiu.managentcenter.common.enums.system.UserStatus.ENABLED.code()) throw new ApiException(ErrorCode.USER_DISABLED);
                 issued[0] = tokens.issue(user.id(), user.authVersion());
                 com.muqiu.managentcenter.system.audit.AuditOutcome.committed(user.id());
                 return new LoginData(users.view(user.id()), issued[0].info().expiresAt(), issued[0].token(), "Bearer");
@@ -96,7 +96,7 @@ public class AuthService {
     @Transactional
     public void changePassword(AuthPrincipal principal, ChangePasswordRequest request) {
         UserAccount user = users.lockById(principal.user().id());
-        if (user.status() != com.muqiu.managentcenter.system.enums.UserStatus.ENABLED.code()
+        if (user.status() != com.muqiu.managentcenter.common.enums.system.UserStatus.ENABLED.code()
                 || user.authVersion() != principal.user().authVersion()) throw new ApiException(ErrorCode.UNAUTHENTICATED);
         if (!encoder.matches(request.oldPassword(), user.passwordHash())) throw new ApiException(ErrorCode.WRONG_OLD_PASSWORD);
         users.updatePassword(user.id(), encoder.encode(request.newPassword()));
@@ -108,3 +108,4 @@ public class AuthService {
             });
     }
 }
+

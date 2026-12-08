@@ -1,4 +1,5 @@
 import { getToken, request } from './http'
+import type { Page } from './types'
 
 /** 交易类型编码：0 收入、1 支出、2 转账、3 退款、4 账户调整。 */
 export interface Transaction {
@@ -14,6 +15,8 @@ export interface Transaction {
   fromAccountName: string | null
   toAccountId: string | null
   toAccountName: string | null
+  channelId: string | null
+  channelName: string | null
   relatedTransactionId: string | null
   occurredAt: string
   merchant: string | null
@@ -190,9 +193,6 @@ export interface RecycleBinItem {
   remainingDays: number
 }
 
-/** 分页结构。 */
-export interface Page<T> { items: T[]; total: number; page: number; size: number }
-
 /** 当前账本。 */
 export interface Book { id: string; name: string; currencyCode: string; timezone: string }
 
@@ -204,6 +204,14 @@ export function fetchBook() { return request<Book>(`${base}/book`) }
 /** 查询交易分页。 */
 export function fetchTransactions(params: Record<string, string | number | undefined>) {
   return request<Page<Transaction>>(`${base}/transactions${query(params)}`)
+}
+
+/** 显式检索：关键字放请求体，由服务端解密匹配后返回精确分页。 */
+export function searchTransactions(body: {
+  month?: string; from?: string; to?: string; type?: number; categoryId?: string;
+  accountId?: string; channelId?: string; keyword?: string; page: number; size: number
+}) {
+  return request<Page<Transaction>>(`${base}/transactions/query`, 'POST', body)
 }
 
 /** 查询交易详情。 */
@@ -396,8 +404,99 @@ async function download(path: string, fileName: string) {
   URL.revokeObjectURL(url)
 }
 
+/** 支付渠道。 */
+export interface Channel {
+  id: string
+  name: string
+  icon: string | null
+  color: string | null
+  sortOrder: number
+  isSystem: boolean
+  status: number
+  version: string
+}
+
+/** 统计面板钱包走马灯卡片。 */
+export interface WalletStat {
+  id: string
+  name: string
+  accountType: number
+  icon: string | null
+  color: string | null
+  balance: string
+  periodIncome: string
+  periodExpense: string
+  periodTransferIn: string
+  periodTransferOut: string
+}
+
+/** 统计面板折线图数据点。 */
+export interface TrendSeriesPoint {
+  bucket: string
+  label: string
+  expense: string
+  income: string
+  net: string
+}
+
+/** 支出分类分布数据点。 */
+export interface CategoryShareStat {
+  categoryId: string
+  categoryName: string
+  parentCategoryName: string | null
+  amount: string
+  ratio: string
+  count: number
+}
+
+/** 统计面板统一聚合响应。 */
+export interface StatsPanel {
+  from: string
+  to: string
+  granularity: 'DAY' | 'WEEK' | 'MONTH' | 'YEAR'
+  totalBalance: string
+  periodExpense: string
+  periodIncome: string
+  periodNet: string
+  wallets: WalletStat[]
+  trend: TrendSeriesPoint[]
+  expenseTop10Categories: CategoryShareStat[]
+  expenseCategoryPie: CategoryShareStat[]
+  top10Expenses: Transaction[]
+}
+
+/** 查询支付渠道列表。 */
+export function fetchChannels(status?: number) {
+  return request<Channel[]>(`${base}/channels${status === undefined ? '' : `?status=${status}`}`)
+}
+
+/** 新增支付渠道。 */
+export function createChannel(body: Record<string, unknown>) {
+  return request<Channel>(`${base}/channels`, 'POST', body)
+}
+
+/** 修改支付渠道。 */
+export function updateChannel(id: string, body: Record<string, unknown>) {
+  return request<Channel>(`${base}/channels/${id}`, 'PUT', body)
+}
+
+/** 启用或停用支付渠道。 */
+export function changeChannelStatus(id: string, body: Record<string, unknown>) {
+  return request<Channel>(`${base}/channels/${id}/status`, 'PUT', body)
+}
+
+/** 查询新版统计面板数据。 */
+export function fetchStatsPanel(params: {
+  from?: string
+  to?: string
+  granularity?: 'DAY' | 'WEEK' | 'MONTH' | 'YEAR'
+  categoryLevel?: 'PARENT' | 'LEAF'
+}) {
+  return request<StatsPanel>(`${base}/stats/panel${query(params)}`)
+}
+
 /** 交易类型文案。 */
-export const transactionTypeLabel: Record<number, string> = { 0: '收入', 1: '支出', 2: '转账', 3: '退款', 4: '账户调整' }
+export const transactionTypeLabel: Record<number, string> = { 0: '收入', 1: '支出', 2: '转账（不计收支）', 3: '退款', 4: '余额校准' }
 /** 账户类型文案。 */
 export const accountTypeLabel: Record<number, string> = { 0: '现金', 1: '银行卡', 2: '电子钱包', 3: '其他' }
 /** 预算状态文案。 */

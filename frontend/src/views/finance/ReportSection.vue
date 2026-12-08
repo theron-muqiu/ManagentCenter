@@ -1,27 +1,78 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElButton, ElDatePicker, ElMessage, ElOption, ElSelect, ElTable, ElTableColumn } from 'element-plus'
 import {
   downloadMonthlySummary, downloadMonthlyTrend, fetchAccountAnalysis, fetchCategoryStats, fetchTrend, fetchYearly,
   accountTypeLabel, type AccountAnalysis, type CategoryStatResult, type Trend, type YearlyReport,
 } from '../../api/finance'
-import { currentMonth, errorText, formatAmount } from './shared'
+import { createLatestGuard, currentMonth, errorText, formatAmount } from './shared'
+import { useAuth } from '../../stores/auth'
 
-const month = ref(currentMonth())
-const fromMonth = ref(currentMonth())
-const toMonth = ref(currentMonth())
-const granularity = ref('MONTH')
+const route = useRoute()
+const router = useRouter()
+/** 月份类参数只接受 YYYY-MM，其余退回当前月。 */
+const monthFromQuery = (key: string) => {
+  const value = route.query[key]
+  return typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : currentMonth()
+}
+const month = ref(monthFromQuery('month'))
+const fromMonth = ref(monthFromQuery('fromMonth'))
+const toMonth = ref(monthFromQuery('toMonth'))
+/** 粒度只允许既定枚举值。 */
+/** 粒度只允许既定枚举值（按月/按周/按日）。 */
+const granularity = ref(['MONTH', 'WEEK', 'DAY'].includes(String(route.query.granularity))
+  ? String(route.query.granularity) : 'MONTH')
 const trend = ref<Trend | null>(null)
 const categories = ref<CategoryStatResult | null>(null)
 const accounts = ref<AccountAnalysis[]>([])
 const yearly = ref<YearlyReport | null>(null)
-const year = ref(new Date().getFullYear())
+const year = ref(/^\d{4}$/.test(String(route.query.year)) ? Number(route.query.year) : new Date().getFullYear())
 const message = ref('')
+
+/** 每块数据各自防回盖：切换月份/年份时旧响应不得覆盖新结果。 */
+const trendGuard = createLatestGuard()
+const categoryGuard = createLatestGuard()
+const accountGuard = createLatestGuard()
+const yearlyGuard = createLatestGuard()
+
+/** 筛选写回 URL，便于刷新/分享后恢复到同一视图。 */
+function syncQuery() {
+  const query: Record<string, string> = { ...(route.query as Record<string, string>) }
+  const put = (key: string, value: string | number | undefined) => {
+    if (value === undefined || value === '') delete query[key]
+    else query[key] = String(value)
+  }
+  put('month', month.value)
+  put('fromMonth', fromMonth.value)
+  put('toMonth', toMonth.value)
+  put('granularity', granularity.value === 'MONTH' ? undefined : granularity.value)
+  put('year', year.value)
+  const changed = Object.keys(query).some(key => query[key] !== route.query[key])
+    || Object.keys(route.query).some(key => query[key] === undefined)
+  if (changed) void router.replace({ query })
+}
+watch([month, fromMonth, toMonth, granularity, year], syncQuery)
+
+// 撤权后清空所有报告数据，避免权限收回后仍能看到财务分析。
+const auth = useAuth()
+watch(() => auth.can('menu:finance'), allowed => {
+  if (!allowed) {
+    trend.value = null
+    categories.value = null
+    accounts.value = []
+    yearly.value = null
+    message.value = '当前账号已无记账权限，请刷新权限或联系管理员'
+  }
+})
 
 /** 读取趋势。 */
 async function loadTrend() {
+  const token = trendGuard.pick()
   try {
-    trend.value = await fetchTrend(fromMonth.value, toMonth.value, granularity.value)
+    const data = await fetchTrend(fromMonth.value, toMonth.value, granularity.value)
+    if (!trendGuard.isLatest(token)) return
+    trend.value = data
   } catch (error) {
     message.value = errorText(error)
   }
@@ -29,8 +80,11 @@ async function loadTrend() {
 
 /** 读取分类统计。 */
 async function loadCategories() {
+  const token = categoryGuard.pick()
   try {
-    categories.value = await fetchCategoryStats(month.value, 1)
+    const data = await fetchCategoryStats(month.value, 1)
+    if (!categoryGuard.isLatest(token)) return
+    categories.value = data
   } catch (error) {
     message.value = errorText(error)
   }
@@ -38,8 +92,11 @@ async function loadCategories() {
 
 /** 读取账户分析。 */
 async function loadAccounts() {
+  const token = accountGuard.pick()
   try {
-    accounts.value = await fetchAccountAnalysis()
+    const data = await fetchAccountAnalysis()
+    if (!accountGuard.isLatest(token)) return
+    accounts.value = data
   } catch (error) {
     message.value = errorText(error)
   }
@@ -47,8 +104,11 @@ async function loadAccounts() {
 
 /** 读取年度报告。 */
 async function loadYearly() {
+  const token = yearlyGuard.pick()
   try {
-    yearly.value = await fetchYearly(year.value)
+    const data = await fetchYearly(year.value)
+    if (!yearlyGuard.isLatest(token)) return
+    yearly.value = data
   } catch (error) {
     message.value = errorText(error)
   }
