@@ -17,7 +17,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** 每个受保护请求重新核对凭据、账号及有效授权。 */
+/** 每个受保护的 API 请求重新核对凭据、账号及有效授权。 */
 public class TokenAuthenticationFilter extends OncePerRequestFilter {
     /** 凭据存储。 */ private final RedisTokenStore tokens;
     /** 用户查询。 */ private final UserRepository users;
@@ -27,6 +27,14 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
     public TokenAuthenticationFilter(RedisTokenStore tokens, UserRepository users, PermissionRepository permissions, ObjectMapper mapper) {
         this.tokens = tokens; this.users = users; this.permissions = permissions; this.mapper = mapper;
     }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String apiRoot = request.getContextPath() + "/api";
+        String requestUri = request.getRequestURI();
+        return !requestUri.equals(apiRoot) && !requestUri.startsWith(apiRoot + "/");
+    }
+
     /** 身份校验失败立即拒绝，不把下游业务异常误认成认证失败。 */
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {

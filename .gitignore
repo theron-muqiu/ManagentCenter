@@ -51,3 +51,4 @@ docs/
 
 # 本机开发密钥与自签证书，禁止入库
 .dev-secrets/
+/AGENTS.md

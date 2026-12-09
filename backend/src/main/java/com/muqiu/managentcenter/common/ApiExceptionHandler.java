@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /** 统一异常处理：只输出公共异常码与受约束提示，不回显异常原文或请求数据。 */
 @RestControllerAdvice
@@ -72,6 +73,16 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(ErrorCode.FILE_TOO_LARGE.httpStatus())
                 .body(ApiResponse.failure(ErrorCode.FILE_TOO_LARGE,
                         ErrorData.of(request.getAttribute("audit.requestId"))));
+    }
+
+    /** 静态资源缺失返回 404，API 保持原有异常响应。 */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiResponse<ErrorData>> missingResource(
+            NoResourceFoundException exception, HttpServletRequest request) {
+        if (request.getRequestURI().startsWith(request.getContextPath() + "/api/")) {
+            return unexpected(exception, request);
+        }
+        return ResponseEntity.notFound().build();
     }
 
     /** 未知失败仅记录请求标识及异常类型，防止异常原文泄漏 SQL/凭据。 */
