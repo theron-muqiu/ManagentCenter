@@ -1,4 +1,4 @@
-// 由 tools/generate_contracts.py 依据 contracts/catalog 生成，禁止手改。
+// 由 tools/generate_contracts.py 依据 tools/contracts/catalog 生成，禁止手改。
 
 export const SUCCESS_CODE = 0
 

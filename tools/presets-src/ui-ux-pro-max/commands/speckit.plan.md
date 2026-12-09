@@ -34,7 +34,7 @@ Before making design decisions:
 - Identify the actual frontend technology stack.
 - Inspect existing design tokens and component libraries.
 - Inspect existing pages and navigation patterns.
-- Check for existing design-system/MASTER.md.
+- Check for `frontend/design-system/managent-center/MASTER.md`.
 - Check for page-specific design overrides.
 
 Priority order:

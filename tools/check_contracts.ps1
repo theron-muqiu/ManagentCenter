@@ -1,5 +1,5 @@
 #!/usr/bin/env pwsh
-# 校验公共枚举/异常清单与生成产物一致；规则见 specs/001-bill-import-ui/contracts/common-contracts.md
+# 校验公共枚举/异常清单与生成产物一致；规则见 tools/contracts/catalog/
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $python = if ($env:DSH_PYTHON) { $env:DSH_PYTHON } else { 'python' }

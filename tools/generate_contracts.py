@@ -1,4 +1,4 @@
-"""Generate backend/ frontend contract artifacts from contracts/catalog/*.json.
+"""Generate backend/ frontend contract artifacts from tools/contracts/catalog/*.json.
 
 Never hand-edit generated files. Run from repo root:
     python tools/generate_contracts.py            # write
@@ -9,12 +9,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CATALOG = ROOT / "contracts" / "catalog"
+CATALOG = ROOT / "tools" / "contracts" / "catalog"
 ENUMS_JSON = CATALOG / "enums.json"
 ERRORS_JSON = CATALOG / "errors.json"
 JAVA_ROOT = ROOT / "backend" / "src" / "main" / "java" / "com" / "muqiu" / "managentcenter"
 TS_ROOT = ROOT / "frontend" / "src" / "shared"
-GENERATED_BANNER = "// 由 tools/generate_contracts.py 依据 contracts/catalog 生成，禁止手改。"
+GENERATED_BANNER = "// 由 tools/generate_contracts.py 依据 tools/contracts/catalog 生成，禁止手改。"
 
 
 def java_enum(domain: str, item: dict) -> str:
@@ -55,7 +55,7 @@ def java_enum(domain: str, item: dict) -> str:
 
 def java_error_code(errors: list) -> str:
     lines = ["package com.muqiu.managentcenter.common;", "",
-             "/** 公共异常参数库生成的固定错误码，禁止手改；符号见 contracts/catalog/errors.json。 */",
+             "/** 公共异常参数库生成的固定错误码，禁止手改；符号见 tools/contracts/catalog/errors.json。 */",
              "public enum ErrorCode {"]
     body = [f"    {e['symbol']}({e['code']}, {e['httpStatus']}, \"{e['template']}\")" for e in errors]
     lines.append(",\n".join(body) + ";")

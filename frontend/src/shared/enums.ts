@@ -1,4 +1,4 @@
-// 由 tools/generate_contracts.py 依据 contracts/catalog 生成，禁止手改。
+// 由 tools/generate_contracts.py 依据 tools/contracts/catalog 生成，禁止手改。
 
 /** 用户状态，与后端 UserStatus 编码一致。 */
 export const USER_STATUS = { DISABLED: 0, ENABLED: 1 } as const

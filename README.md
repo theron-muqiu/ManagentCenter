@@ -10,7 +10,7 @@
 
 控件优先使用 Element Plus：表格、分页、筛选、日期、菜单树、权限树、抽屉、账号下拉和选项卡均使用官方组件；全局中文、默认尺寸配置。表单控件使用官方默认外观，仅保留页面布局；菜单与权限树可展开、收起，权限父子节点独立勾选。
 
-管理控制台采用深海军蓝导航、浅色工作区与蓝色主操作。登录、工作台、用户/角色、授权弹窗、操作/登录日志及错误页面共用统一视觉规范，详见 [界面设计规范](design-system/managent-center/MASTER.md)。
+管理控制台采用深海军蓝导航、浅色工作区与蓝色主操作。登录、工作台、用户/角色、授权弹窗、操作/登录日志及错误页面共用统一视觉规范，详见 [界面设计规范](frontend/design-system/managent-center/MASTER.md)。
 
 工作台根据独立查询权限展示实际用户/角色总数与最近日志，明确区分加载、读取失败、无权限和空数据。快捷入口来自后端授权菜单。列表支持查询、重置和分页；小屏使用抽屉导航，提供键盘焦点限制、Escape关闭、焦点归还及跳到主内容入口。
 
@@ -27,7 +27,7 @@
 
 ## 契约与工具
 
-- 公共枚举与错误码以 `contracts/catalog/{enums,errors}.json` 为源，生成产物 30 个：
+- 公共枚举与错误码以 `tools/contracts/catalog/{enums,errors}.json` 为源，生成产物 30 个：
   `python tools/generate_contracts.py`；校验一致：`python tools/generate_contracts.py --check`。
 - 版本号同步与校验：`python tools/bump_version.py --today`（或指定版本号）、`python tools/bump_version.py --check`。
 - 端到端及校验辅助脚本位于 `tools/`。
@@ -45,7 +45,7 @@
 - `deploy/`：集中存放 Dockerfile、Nginx、构建仓库配置、环境及告警模板，见 [部署说明](<deploy/README.md>)。
 - `compose.yml`：唯一完整编排入口；`.dockerignore`：根构建上下文白名单。
 - `docs/`：本地需求、设计、任务、分析报告及交接资料，见 [结构分析与整理记录](<docs/项目结构分析与整理记录.md>)。
-- `design-system/`：已版本化的界面设计规范，保留独立目录。
+- `frontend/design-system/`：已版本化的界面设计规范。
 - `tools/`：与应用运行解耦的辅助工具，见 [工具说明](<tools/README.md>)。
 
 不把 IDE/Agent 配置、真实凭据与构建产物混入运行镜像，不为目录整理重命名业务包、路由或 Flyway 历史。
