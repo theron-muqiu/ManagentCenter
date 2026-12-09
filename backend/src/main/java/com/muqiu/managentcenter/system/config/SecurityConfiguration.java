@@ -9,11 +9,14 @@ import com.muqiu.managentcenter.system.security.RedisTokenStore;
 import com.muqiu.managentcenter.system.security.TokenAuthenticationFilter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.*;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 
 /** 显式无状态 Bearer 安全链；认证/权限错误与业务错误共用同一响应契约。 */
 @Configuration
@@ -22,10 +25,23 @@ public class SecurityConfiguration {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, RedisTokenStore tokens, UserRepository users,
             PermissionRepository permissions, ObjectMapper mapper) throws Exception {
+        String[] pageRoutes = SpaWebConfiguration.PAGE_ROUTES.toArray(String[]::new);
         http.csrf(csrf -> csrf.disable()).formLogin(form -> form.disable()).httpBasic(basic -> basic.disable())
                 .logout(logout -> logout.disable()).requestCache(cache -> cache.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.anyRequest().access(new RbacAuthorizationManager()))
+                .headers(headers -> headers
+                    .referrerPolicy(policy -> policy.policy(ReferrerPolicy.NO_REFERRER))
+                    .contentSecurityPolicy(policy -> policy.policyDirectives(
+                        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                        + "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; "
+                        + "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")))
+                .authorizeHttpRequests(auth -> auth
+                    .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                    .requestMatchers(HttpMethod.GET, pageRoutes).permitAll()
+                    .requestMatchers(HttpMethod.HEAD, pageRoutes).permitAll()
+                    .requestMatchers(HttpMethod.GET, "/index.html", "/assets/**").permitAll()
+                    .requestMatchers(HttpMethod.HEAD, "/index.html", "/assets/**").permitAll()
+                    .anyRequest().access(new RbacAuthorizationManager()))
                 .exceptionHandling(errors -> errors
                     .authenticationEntryPoint((request, response, exception) ->
                         ApiErrorWriter.write(mapper, request, response, ErrorCode.UNAUTHENTICATED))

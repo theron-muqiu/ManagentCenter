@@ -17,10 +17,6 @@
 !deploy/backend/
 !deploy/backend/Dockerfile
 !deploy/backend/maven-settings.xml
-!deploy/frontend/
-!deploy/frontend/Dockerfile
-!deploy/nginx/
-!deploy/nginx/default.conf
 
 # 显式排除目录重新纳入时可能递归包含的产物和敏感文件。
 **/node_modules/**

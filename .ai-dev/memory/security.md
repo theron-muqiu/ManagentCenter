@@ -77,8 +77,8 @@
 | 规则编号 | `SEC-007` |
 | 约束强度 | `MUST` |
 | 适用范围 | 对外 HTTP/HTTPS 入口、反向代理与 Redis/MySQL 内部链路 |
-| 具体要求 | 面向 C 端与管理端的外部访问必须通过 HTTPS 同源加密传输（参考 `deploy/nginx/https.conf.example`），禁止直接暴露编排内后端端口或降级为明文传输；前端不得持有任何解密依据。`TRUSTED_PROXIES` 仅配置直连后端的精确代理 IP，防止伪造来源头；生产 Redis 应使用私网访问、密码/ACL 最小权限（仅 `rbac:token:*`）及受控加密链路。 |
-| 验证方式 | 检查 Nginx 配置模板、`compose.yml` 端口绑定与 `TRUSTED_PROXIES` 配置。 |
+| 具体要求 | 面向 C 端与管理端的外部访问必须通过加密通道。本地 Compose 使用 HTTP，宿主机端口仅绑定回环地址。前端不得持有任何解密依据。使用外部可信代理时，`TRUSTED_PROXIES` 仅配置直连应用的精确代理 IP。生产 Redis 应使用私网访问、密码/ACL 最小权限（仅 `rbac:token:*`）及受控加密链路。 |
+| 验证方式 | 检查 `compose.yml` 的回环端口绑定和对外部署的受信代理配置。 |
 
 ## 审计日志
 

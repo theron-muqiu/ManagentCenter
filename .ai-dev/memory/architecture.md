@@ -19,8 +19,8 @@
 | 规则编号 | `ARC-001` |
 | 约束强度 | `MUST` |
 | 适用范围 | 整体系统架构与部署拓扑 |
-| 具体要求 | 系统采用前后端分离的单体应用架构：后端为单一 Spring Boot 3 应用（`com.muqiu.managentcenter`），前端为 Vue 3 SPA（`frontend/`），通过同源反向代理（Nginx 或 Vite 开发代理）将 `/api` 转发至后端；所有节点统一使用 UTC 时区。不得擅自拆分为多微服务或更改 `/api` 统一前缀。 |
-| 验证方式 | 检查 `compose.yml`、`deploy/nginx/` 与 `frontend/vite.config.ts` 路由及服务拓扑。 |
+| 具体要求 | Spring Boot 3 与 Vue 3 保持源码分离。容器构建时将 Vue 静态产物打入 Spring Boot JAR，由应用同源提供页面和 `/api`。原生开发使用 Vite 代理。所有节点统一使用 UTC 时区，保持单体架构与 `/api` 前缀。 |
+| 验证方式 | 检查 `compose.yml`、`deploy/backend/Dockerfile` 与 `frontend/vite.config.ts`，并验证本地 HTTP 下的 SPA 入口和 API。 |
 
 ## 分层边界
 
