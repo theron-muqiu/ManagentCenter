@@ -20,11 +20,11 @@ class PublicCatalogTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private static Path catalogDir() {
-        for (Path candidate : List.of(Path.of("..", "contracts", "catalog"),
-                Path.of("contracts", "catalog"), Path.of("..", "..", "contracts", "catalog"))) {
+        for (Path candidate : List.of(Path.of("..", "tools", "contracts", "catalog"),
+                Path.of("tools", "contracts", "catalog"), Path.of("..", "..", "tools", "contracts", "catalog"))) {
             if (Files.isDirectory(candidate)) return candidate;
         }
-        throw new IllegalStateException("contracts/catalog not found");
+        throw new IllegalStateException("tools/contracts/catalog not found");
     }
 
     private static JsonNode read(String name) throws Exception {

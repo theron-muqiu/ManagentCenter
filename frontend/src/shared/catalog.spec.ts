@@ -5,7 +5,7 @@ import { ENUMS } from './enums'
 import { ERROR_MESSAGES, SUCCESS_CODE } from './errors'
 
 function catalog<T>(name: string): T {
-  return JSON.parse(readFileSync(resolve(process.cwd(), '..', 'contracts', 'catalog', name), 'utf8')) as T
+  return JSON.parse(readFileSync(resolve(process.cwd(), '..', 'tools', 'contracts', 'catalog', name), 'utf8')) as T
 }
 
 interface EnumItem { name: string; values: { code: number; symbol: string; label: string }[] }

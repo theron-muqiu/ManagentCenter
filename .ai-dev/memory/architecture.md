@@ -69,7 +69,7 @@
 | 规则编号 | `ARC-006` |
 | 约束强度 | `MUST` |
 | 适用范围 | 前后端接口、公共枚举与错误码契约 |
-| 具体要求 | 公共枚举与错误码以 `contracts/catalog/enums.json` 与 `contracts/catalog/errors.json` 为唯一源头，通过 `python tools/generate_contracts.py` 同步生成前后端 30 个契约产物；后端入参（`dto`）与出参（`vo`）分离，严禁直接暴露内部数据库实体（`entity`）。 |
+| 具体要求 | 公共枚举与错误码以 `tools/contracts/catalog/enums.json` 与 `tools/contracts/catalog/errors.json` 为唯一源头，通过 `python tools/generate_contracts.py` 同步生成前后端 30 个契约产物；后端入参（`dto`）与出参（`vo`）分离，严禁直接暴露内部数据库实体（`entity`）。 |
 | 验证方式 | 运行 `python tools/generate_contracts.py --check` 确认前后端与契约目录完全一致。 |
 
 ## 事务边界

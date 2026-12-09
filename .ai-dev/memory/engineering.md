@@ -27,7 +27,7 @@
 | 规则编号 | `ENG-002` |
 | 约束强度 | `MUST` |
 | 适用范围 | 前端 Vue 3 / TypeScript / Element Plus 代码（`frontend/`） |
-| 具体要求 | 开启 TypeScript `strict: true`，禁止滥用 `any`；组件统一使用 `<script setup lang="ts">`，`v-for` 必须绑定稳定唯一 `:key` 且禁止与 `v-if` 同元素混用；UI 控件优先使用 Element Plus 官方组件并遵循 `design-system/managent-center/MASTER.md`；状态仅全局共享数据放入 Pinia，局部状态保留在组件内；生命周期中注册的监听器或定时器必须在卸载时清理。 |
+| 具体要求 | 开启 TypeScript `strict: true`，禁止滥用 `any`；组件统一使用 `<script setup lang="ts">`，`v-for` 必须绑定稳定唯一 `:key` 且禁止与 `v-if` 同元素混用；UI 控件优先使用 Element Plus 官方组件并遵循 `frontend/design-system/managent-center/MASTER.md`；状态仅全局共享数据放入 Pinia，局部状态保留在组件内；生命周期中注册的监听器或定时器必须在卸载时清理。 |
 | 验证方式 | 执行 `pnpm typecheck` 与 `pnpm test` 验证类型与组件行为。 |
 
 ## 代码质量
@@ -107,5 +107,5 @@
 | 规则编号 | `ENG-010` |
 | 约束强度 | `MUST` |
 | 适用范围 | 项目文档、契约源与本地设计资料 |
-| 具体要求 | 公共枚举、错误码、接口规则、环境变量或部署拓扑变更时，必须同步更新 `contracts/catalog/{enums,errors}.json`、`README.md`、`deploy/` 模板及前端/后端实现；需求、设计、任务与实现记录仅维护在本地 `docs/` 目录，不纳入版本管理（`.gitignore` 控制）。 |
-| 验证方式 | 变更提交前核对 `README.md`、`contracts/catalog/` 与代码改动是否同步。 |
+| 具体要求 | 公共枚举、错误码、接口规则、环境变量或部署拓扑变更时，必须同步更新 `tools/contracts/catalog/{enums,errors}.json`、`README.md`、`deploy/` 模板及前端/后端实现；需求、设计、任务与实现记录仅维护在本地 `docs/` 目录，不纳入版本管理（`.gitignore` 控制）。 |
+| 验证方式 | 变更提交前核对 `README.md`、`tools/contracts/catalog/` 与代码改动是否同步。 |

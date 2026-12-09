@@ -1,6 +1,6 @@
 package com.muqiu.managentcenter.common;
 
-/** 公共异常参数库生成的固定错误码，禁止手改；符号见 contracts/catalog/errors.json。 */
+/** 公共异常参数库生成的固定错误码，禁止手改；符号见 tools/contracts/catalog/errors.json。 */
 public enum ErrorCode {
     INVALID_INPUT(40001, 400, "参数错误"),
     WRONG_OLD_PASSWORD(40002, 400, "原密码错误"),
