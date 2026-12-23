@@ -9,6 +9,14 @@ RUN pnpm install --frozen-lockfile
 COPY frontend/ ./
 RUN pnpm build
 
+FROM node:22-alpine AS public-build
+WORKDIR /app
+RUN npm install -g pnpm@11.23.0
+COPY tablet-price-web/package.json tablet-price-web/pnpm-lock.yaml tablet-price-web/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY tablet-price-web/ ./
+RUN pnpm build
+
 FROM maven:3.9-eclipse-temurin-21 AS build
 # 构建期依赖源的镜像地址；可用 --build-arg MAVEN_MIRROR_URL=<url> 覆盖，不会带入运行镜像。
 ARG MAVEN_MIRROR_URL=https://maven.aliyun.com/repository/public
@@ -18,6 +26,7 @@ COPY deploy/backend/maven-settings.xml ./
 # 直接打包，只解析实际构建所需依赖；缓存跨构建复用，避免 go-offline 额外下载报告插件。
 COPY backend/src ./src
 COPY --from=frontend-build /app/dist/ ./src/main/resources/static/
+COPY --from=public-build /app/dist/ ./src/main/resources/static/public/
 RUN --mount=type=cache,target=/root/.m2/repository \
     mvn -B -ntp -s maven-settings.xml -DskipTests package
 

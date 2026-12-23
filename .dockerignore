@@ -13,6 +13,15 @@
 !frontend/vite.config.ts
 !frontend/src/
 !frontend/src/**
+!tablet-price-web/
+!tablet-price-web/package.json
+!tablet-price-web/pnpm-lock.yaml
+!tablet-price-web/pnpm-workspace.yaml
+!tablet-price-web/index.html
+!tablet-price-web/tsconfig.json
+!tablet-price-web/vite.config.ts
+!tablet-price-web/src/
+!tablet-price-web/src/**
 !deploy/
 !deploy/backend/
 !deploy/backend/Dockerfile

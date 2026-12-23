@@ -14,6 +14,7 @@ public class RbacAuthorizationManager implements AuthorizationManager<RequestAut
         String path = request.getRequestURI().substring(request.getContextPath().length());
         if ((method.equals("POST") && path.equals("/api/auth/login"))
                 || (method.equals("GET") && path.equals("/api/public-key"))
+                || (method.equals("GET") && path.equals("/api/base/tablets/mods"))
                 || path.startsWith("/api/poe2/ingest/")) return new AuthorizationDecision(true);
         Authentication auth = authentication.get();
         if (auth == null || !(auth.getPrincipal() instanceof AuthPrincipal principal)) return new AuthorizationDecision(false);
