@@ -40,10 +40,10 @@ public class SecurityConfiguration {
                     .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                     .requestMatchers(HttpMethod.GET, pageRoutes).permitAll()
                     .requestMatchers(HttpMethod.HEAD, pageRoutes).permitAll()
-                    .requestMatchers(HttpMethod.GET, "/index.html", "/assets/**").permitAll()
-                    .requestMatchers(HttpMethod.HEAD, "/index.html", "/assets/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/public", "/public/", "/public/index.html", "/public/assets/**").permitAll()
                     .requestMatchers(HttpMethod.HEAD, "/public", "/public/", "/public/index.html", "/public/assets/**").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/index.html", "/favicon.ico", "/assets/**").permitAll()
+                    .requestMatchers(HttpMethod.HEAD, "/index.html", "/favicon.ico", "/assets/**").permitAll()
                     .anyRequest().access(new RbacAuthorizationManager()))
                 .exceptionHandling(errors -> errors
                     .authenticationEntryPoint((request, response, exception) ->
