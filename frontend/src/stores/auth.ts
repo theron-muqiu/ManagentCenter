@@ -30,7 +30,8 @@ export const useAuth = defineStore('auth', () => {
     return operation
   }
   async function login(username: string, password: string) {
-    const data = await request<Login>('/auth/login', 'POST', { username, password }, false)
+    // 登录请求与响应必须使用同一次加密交换。
+    const data = await request<Login>('/auth/login', 'POST', { username, password }, false, { response: true })
     generation++; pending = null
     setToken(data.token)
     await refresh()

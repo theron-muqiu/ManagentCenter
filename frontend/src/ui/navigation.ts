@@ -11,6 +11,7 @@ export const pageInfo = {
   '/finance': { name: '账单管理', section: '账单管理', icon: Money, description: '人工记账、多钱包与支付渠道统计中心。' },
   '/finance/stats': { name: '花销统计', section: '账单管理', icon: DataAnalysis, description: '多钱包走马灯、收支趋势折线图与支出分类分布。' },
   '/finance/details': { name: '账单明细', section: '账单管理', icon: List, description: '记一笔、钱包互转、流水筛选与钱包渠道配置。' },
+  '/poe2/tablets': { name: '石板市集', section: '市集看板', icon: DataAnalysis, description: '石板词缀档位价格看板、加载状态与通货汇率换算。' },
   '/forbidden': { name: '访问受限', section: '工作台', icon: House, description: '' },
   '/unavailable': { name: '服务暂不可用', section: '工作台', icon: House, description: '' },
 }

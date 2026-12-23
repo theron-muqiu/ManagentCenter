@@ -12,7 +12,9 @@ public class RbacAuthorizationManager implements AuthorizationManager<RequestAut
         var request = context.getRequest();
         String method = request.getMethod();
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        if (method.equals("POST") && path.equals("/api/auth/login")) return new AuthorizationDecision(true);
+        if ((method.equals("POST") && path.equals("/api/auth/login"))
+                || (method.equals("GET") && path.equals("/api/public-key"))
+                || path.startsWith("/api/poe2/ingest/")) return new AuthorizationDecision(true);
         Authentication auth = authentication.get();
         if (auth == null || !(auth.getPrincipal() instanceof AuthPrincipal principal)) return new AuthorizationDecision(false);
         if ((method.equals("GET") && path.equals("/api/auth/me")) || (method.equals("POST") && path.equals("/api/auth/logout"))
@@ -31,6 +33,8 @@ public class RbacAuthorizationManager implements AuthorizationManager<RequestAut
         else if ((path.equals("/api/operation-logs") || path.matches("/api/operation-logs/[^/]+")) && method.equals("GET")) code = "operation-log:query";
         else if ((path.equals("/api/login-logs") || path.matches("/api/login-logs/[^/]+")) && method.equals("GET")) code = "login-log:query";
         else if (path.startsWith("/api/finance/")) code = "menu:finance";
+        else if (path.equals("/api/poe2/rates/refresh") && method.equals("POST")) code = "poe2:rate:refresh";
+        else if (path.startsWith("/api/poe2/")) code = "menu:poe2";
         return new AuthorizationDecision(code != null && principal.codes().contains(code));
     }
 }

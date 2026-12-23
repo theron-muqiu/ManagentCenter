@@ -32,14 +32,15 @@ class SystemContractIntegrationTest {
         if (System.getenv("DB_URL") == null || !System.getenv("DB_URL").contains("/rbac_test")) throw new IllegalStateException("必须使用专用测试数据库");
     }
     /** 全部已设计接口注册且无额外用户删除、日志修改和 CSRF 路由。 */
-    @Test void registersExactlyTwentyFiveDesignedEndpoints() {
+    @Test void registersExactlyTheSystemAndPublicKeyEndpoints() {
         var endpoints = new TreeSet<String>();
         mappings.getHandlerMethods().forEach((info, handler) -> {
-            if (handler.getBeanType().getPackageName().startsWith("com.muqiu.managentcenter"))
+            String owner = handler.getBeanType().getPackageName();
+            if (owner.startsWith("com.muqiu.managentcenter.system") || owner.equals("com.muqiu.managentcenter.common.crypto"))
                 for (var method : info.getMethodsCondition().getMethods()) for (String path : info.getPatternValues()) endpoints.add(method + " " + path);
         });
         assertThat(endpoints).containsExactlyInAnyOrder(
-            "POST /api/auth/login", "POST /api/auth/logout", "GET /api/auth/me", "PUT /api/auth/password",
+            "GET /api/public-key", "POST /api/auth/login", "POST /api/auth/logout", "GET /api/auth/me", "PUT /api/auth/password",
             "GET /api/users", "POST /api/users", "GET /api/users/{id}", "PUT /api/users/{id}", "PUT /api/users/{id}/status", "PUT /api/users/{id}/password", "GET /api/users/{id}/roles", "PUT /api/users/{id}/roles",
             "GET /api/roles", "POST /api/roles", "GET /api/roles/{id}", "PUT /api/roles/{id}", "DELETE /api/roles/{id}", "GET /api/roles/{id}/permissions", "PUT /api/roles/{id}/permissions",
             "GET /api/permissions/tree", "GET /api/role-options", "GET /api/operation-logs", "GET /api/operation-logs/{id}", "GET /api/login-logs", "GET /api/login-logs/{id}");
@@ -51,9 +52,10 @@ class SystemContractIntegrationTest {
         String password = UUID.randomUUID().toString();
         String resetPassword = UUID.randomUUID().toString();
         String changedPassword = UUID.randomUUID().toString();
-        var login = mvc.perform(post("/api/auth/login").contentType("application/json").content(mapper.writeValueAsString(Map.of("username", System.getenv("BOOTSTRAP_USERNAME"), "password", System.getenv("BOOTSTRAP_PASSWORD")))))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.data.tokenType").value("Bearer")).andReturn();
-        String adminToken = mapper.readTree(login.getResponse().getContentAsString()).path("data").path("token").asText();
+        var login = EncryptedLoginFixture.login(mvc, mapper, mapper.writeValueAsString(Map.of(
+                "username", System.getenv("BOOTSTRAP_USERNAME"), "password", System.getenv("BOOTSTRAP_PASSWORD"))), 200);
+        assertThat(login.body().requiredAt("/data/tokenType").asText()).isEqualTo("Bearer");
+        String adminToken = login.body().requiredAt("/data/token").asText();
         String header = "Bearer " + adminToken;
         String userToken = null; String finalToken = null;
         Long userId = null; Long roleId = null;
@@ -73,16 +75,14 @@ class SystemContractIntegrationTest {
                 .andExpect(status().isOk()).andReturn());
             mutations.add(mvc.perform(put("/api/users/" + userId + "/password").header("Authorization", header).contentType("application/json").content(mapper.writeValueAsString(Map.of("version", "3", "newPassword", resetPassword))))
                 .andExpect(status().isOk()).andReturn());
-            var userLogin = mvc.perform(post("/api/auth/login").contentType("application/json").content(mapper.writeValueAsString(Map.of("username", username, "password", resetPassword))))
-                .andExpect(status().isOk()).andReturn();
-            userToken = mapper.readTree(userLogin.getResponse().getContentAsString()).path("data").path("token").asText();
+            var userLogin = EncryptedLoginFixture.login(mvc, mapper, mapper.writeValueAsString(Map.of("username", username, "password", resetPassword)), 200);
+            userToken = userLogin.body().requiredAt("/data/token").asText();
             mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + userToken)).andExpect(status().isOk()).andExpect(jsonPath("$.data.permissionCodes.length()").value(0));
             mutations.add(mvc.perform(put("/api/auth/password").header("Authorization", "Bearer " + userToken).contentType("application/json").content(mapper.writeValueAsString(Map.of("oldPassword", resetPassword, "newPassword", changedPassword))))
                 .andExpect(status().isOk()).andReturn());
             mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + userToken)).andExpect(status().isUnauthorized());
-            var nextLogin = mvc.perform(post("/api/auth/login").contentType("application/json").content(mapper.writeValueAsString(Map.of("username", username, "password", changedPassword))))
-                .andExpect(status().isOk()).andReturn();
-            finalToken = mapper.readTree(nextLogin.getResponse().getContentAsString()).path("data").path("token").asText();
+            var nextLogin = EncryptedLoginFixture.login(mvc, mapper, mapper.writeValueAsString(Map.of("username", username, "password", changedPassword)), 200);
+            finalToken = nextLogin.body().requiredAt("/data/token").asText();
             var createdRole = mvc.perform(post("/api/roles").header("Authorization", header).contentType("application/json").content(mapper.writeValueAsString(Map.of("name", "contract_role_" + suffix))))
                 .andExpect(status().isOk()).andReturn(); mutations.add(createdRole);
             roleId = Long.parseLong(mapper.readTree(createdRole.getResponse().getContentAsString()).path("data").path("id").asText());
@@ -111,7 +111,7 @@ class SystemContractIntegrationTest {
             mvc.perform(get("/api/operation-logs/" + deletedLogId).header("Authorization", header)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.targetId").value(roleId.toString())).andExpect(jsonPath("$.data.result").value(1));
             mvc.perform(get("/api/login-logs").header("Authorization", header).param("attemptedUsername", username)).andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(2));
-            long loginId = jdbc.queryForObject("SELECT id FROM sys_login_log WHERE request_id=?", Long.class, userLogin.getResponse().getHeader("X-Request-Id"));
+            long loginId = jdbc.queryForObject("SELECT id FROM sys_login_log WHERE request_id=?", Long.class, userLogin.wire().getResponse().getHeader("X-Request-Id"));
             mvc.perform(get("/api/login-logs/" + loginId).header("Authorization", header)).andExpect(status().isOk()).andExpect(jsonPath("$.data.attemptedUsername").value(username));
             var seen = new TreeSet<String>();
             for (MvcResult mutation : mutations) {
@@ -177,9 +177,10 @@ class SystemContractIntegrationTest {
             assertThat(jdbc.queryForObject("SELECT error_code FROM sys_operation_log WHERE request_id=?", Integer.class, failed.getResponse().getHeader("X-Request-Id"))).isEqualTo(50301);
             org.mockito.Mockito.doCallRealMethod().when(tokens).find(token.token());
             org.mockito.Mockito.doThrow(new ApiException(ErrorCode.REDIS_UNAVAILABLE)).when(tokens).issue(adminId, version);
-            var login = mvc.perform(post("/api/auth/login").contentType("application/json").content(mapper.writeValueAsString(Map.of("username", System.getenv("BOOTSTRAP_USERNAME"), "password", System.getenv("BOOTSTRAP_PASSWORD")))))
-                .andExpect(status().isServiceUnavailable()).andReturn();
-            assertThat(jdbc.queryForObject("SELECT error_code FROM sys_login_log WHERE request_id=?", Integer.class, login.getResponse().getHeader("X-Request-Id"))).isEqualTo(50301);
+            var login = EncryptedLoginFixture.login(mvc, mapper, mapper.writeValueAsString(Map.of(
+                    "username", System.getenv("BOOTSTRAP_USERNAME"), "password", System.getenv("BOOTSTRAP_PASSWORD"))), 503);
+            assertThat(login.body().required("code").asInt()).isEqualTo(50301);
+            assertThat(jdbc.queryForObject("SELECT error_code FROM sys_login_log WHERE request_id=?", Integer.class, login.wire().getResponse().getHeader("X-Request-Id"))).isEqualTo(50301);
             mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token.token()).param("token", "fixture"))
                 .andExpect(status().isBadRequest());
             mvc.perform(post("/api/auth/login").param("access_token", "fixture").contentType("application/json").content("{}"))

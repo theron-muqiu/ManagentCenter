@@ -36,19 +36,17 @@ class AuditCaptureIntegrationTest {
     }
     /** 每个登录请求一条历史，包括非法 JSON；不重复产生操作记录。 */
     @Test void loginResultsAreRecordedOnce() throws Exception {
-        var wrong = mvc.perform(post("/api/auth/login").contentType("application/json").content("{\"username\":\"audit_unknown\",\"password\":\"fixture\"}"))
-            .andExpect(status().isUnauthorized()).andReturn();
+        var wrong = EncryptedLoginFixture.login(mvc, mapper, "{\"username\":\"audit_unknown\",\"password\":\"fixture\"}", 401).wire();
         String wrongId = wrong.getResponse().getHeader("X-Request-Id");
         var row = jdbc.queryForMap("SELECT attempted_username,result,error_code,user_id FROM sys_login_log WHERE request_id=?", wrongId);
         assertThat(row.get("attempted_username")).isEqualTo("audit_unknown"); assertThat(((Number) row.get("result")).intValue()).isZero();
         assertThat(((Number) row.get("error_code")).intValue()).isEqualTo(40102); assertThat(row.get("user_id")).isNull();
-        var invalid = mvc.perform(post("/api/auth/login").contentType("application/json").content("{"))
-            .andExpect(status().isBadRequest()).andReturn();
+        var invalid = EncryptedLoginFixture.login(mvc, mapper, "{", 400).wire();
         assertThat(jdbc.queryForObject("SELECT attempted_username FROM sys_login_log WHERE request_id=?", String.class, invalid.getResponse().getHeader("X-Request-Id"))).isNull();
-        var login = mvc.perform(post("/api/auth/login").contentType("application/json").content(mapper.writeValueAsString(Map.of("username", System.getenv("BOOTSTRAP_USERNAME"), "password", System.getenv("BOOTSTRAP_PASSWORD")))))
-            .andExpect(status().isOk()).andReturn();
-        String loginId = login.getResponse().getHeader("X-Request-Id");
-        String token = mapper.readTree(login.getResponse().getContentAsString()).path("data").path("token").asText();
+        var login = EncryptedLoginFixture.login(mvc, mapper, mapper.writeValueAsString(Map.of(
+                "username", System.getenv("BOOTSTRAP_USERNAME"), "password", System.getenv("BOOTSTRAP_PASSWORD"))), 200);
+        String loginId = login.wire().getResponse().getHeader("X-Request-Id");
+        String token = login.body().requiredAt("/data/token").asText();
         try {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_login_log WHERE request_id=? AND result=1 AND error_code=0", Integer.class, loginId)).isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_operation_log WHERE request_id=?", Integer.class, loginId)).isZero();
@@ -88,14 +86,14 @@ class AuditCaptureIntegrationTest {
             context.userAgent = "x".repeat(700);
             return call.callRealMethod();
         }).when(writer).write(org.mockito.ArgumentMatchers.any());
-        var login = mvc.perform(post("/api/auth/login").contentType("application/json").content(mapper.writeValueAsString(Map.of("username", System.getenv("BOOTSTRAP_USERNAME"), "password", System.getenv("BOOTSTRAP_PASSWORD")))))
-            .andExpect(status().isOk()).andReturn();
-        String token = mapper.readTree(login.getResponse().getContentAsString()).path("data").path("token").asText();
+        var login = EncryptedLoginFixture.login(mvc, mapper, mapper.writeValueAsString(Map.of(
+                "username", System.getenv("BOOTSTRAP_USERNAME"), "password", System.getenv("BOOTSTRAP_PASSWORD"))), 200);
+        String token = login.body().requiredAt("/data/token").asText();
         String username = "audit_fault_" + java.util.UUID.randomUUID().toString().substring(0, 8);
         Long id = null;
         try {
             mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_login_log WHERE request_id=?", Integer.class, login.getResponse().getHeader("X-Request-Id"))).isZero();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_login_log WHERE request_id=?", Integer.class, login.wire().getResponse().getHeader("X-Request-Id"))).isZero();
             var created = mvc.perform(post("/api/users").header("Authorization", "Bearer " + token).contentType("application/json")
                 .content(mapper.writeValueAsString(Map.of("username", username, "displayName", "写入故障测试", "password", "fixture"))))
                 .andExpect(status().isOk()).andReturn();
@@ -151,14 +149,14 @@ class AuditCaptureIntegrationTest {
             }
         }).when(writer).write(org.mockito.ArgumentMatchers.any());
         long started = System.nanoTime();
-        var login = mvc.perform(post("/api/auth/login").contentType("application/json").content(mapper.writeValueAsString(Map.of("username", System.getenv("BOOTSTRAP_USERNAME"), "password", System.getenv("BOOTSTRAP_PASSWORD")))))
-            .andExpect(status().isOk()).andReturn();
-        String token = mapper.readTree(login.getResponse().getContentAsString()).path("data").path("token").asText();
+        var login = EncryptedLoginFixture.login(mvc, mapper, mapper.writeValueAsString(Map.of(
+                "username", System.getenv("BOOTSTRAP_USERNAME"), "password", System.getenv("BOOTSTRAP_PASSWORD"))), 200);
+        String token = login.body().requiredAt("/data/token").asText();
         try {
             assertThat((System.nanoTime() - started) / 1_000_000_000).isLessThan(10);
             mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_login_log WHERE request_id=?", Integer.class, login.getResponse().getHeader("X-Request-Id"))).isZero();
-            assertThat(output.getOut()).contains("ERROR", "AUDIT_WRITE_FAILED", "requestId=" + login.getResponse().getHeader("X-Request-Id"));
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_login_log WHERE request_id=?", Integer.class, login.wire().getResponse().getHeader("X-Request-Id"))).isZero();
+            assertThat(output.getOut()).contains("ERROR", "AUDIT_WRITE_FAILED", "requestId=" + login.wire().getResponse().getHeader("X-Request-Id"));
         } finally { tokens.revoke(token); }
     }
 

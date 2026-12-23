@@ -1,6 +1,8 @@
 package com.muqiu.managentcenter.system.controller;
 
 import com.muqiu.managentcenter.common.ApiResponse;
+import com.muqiu.managentcenter.common.crypto.ApiEncrypt;
+import jakarta.servlet.http.HttpServletRequest;
 import com.muqiu.managentcenter.system.dto.ChangePasswordRequest;
 import com.muqiu.managentcenter.system.dto.LoginRequest;
 import com.muqiu.managentcenter.system.security.AuthPrincipal;
@@ -25,9 +27,10 @@ public class AuthController {
     /** 注入认证业务。 */
     public AuthController(AuthService service) { this.service = service; }
     /** 验证账号密码并返回本次凭据，禁止记录请求对象。 */
+    @ApiEncrypt(response = true)
     @PostMapping("/login")
-    public ApiResponse<LoginData> login(@Valid @RequestBody LoginRequest request) {
-        log.info("[认证管理] 登录 username={}", request.username().replaceAll("[\\r\\n\\t]", ""));
+    public ApiResponse<LoginData> login(@Valid @RequestBody LoginRequest request, HttpServletRequest servletRequest) {
+        log.info("[认证管理] 登录 requestId={}", servletRequest.getAttribute("audit.requestId"));
         LoginData data = service.login(request);
         log.info("[认证管理] 登录完成 userId={}", data.user().id());
         return ApiResponse.success(data);

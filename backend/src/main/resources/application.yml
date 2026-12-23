@@ -38,6 +38,11 @@ server:
     include-stacktrace: never
 auth:
   token-ttl: ${AUTH_TOKEN_TTL}
+api:
+  crypto:
+    # 私钥由运行环境或配置中心注入，此处不提供明文或备用值。
+    private-key-pkcs8-base64: ${API_CRYPTO_PRIVATE_KEY_PKCS8_BASE64}
+    replay-max-entries: ${API_CRYPTO_REPLAY_MAX_ENTRIES:10000}
 bootstrap:
   username: ${BOOTSTRAP_USERNAME:}
   password: ${BOOTSTRAP_PASSWORD:}
@@ -47,3 +52,8 @@ audit:
 logging:
   level:
     org.springframework.security: WARN
+poe2:
+  ingest-token: ${POE2_INGEST_TOKEN:}
+  currency-rate-url: ${POE2_CURRENCY_RATE_URL:https://poecurrency.top/api/summary?version=2}
+  rate-cache-ttl-minutes: ${POE2_RATE_CACHE_TTL_MINUTES:60}
+  rate-refresh-cron: ${POE2_RATE_REFRESH_CRON:0 0/30 * * * ?}

@@ -61,6 +61,9 @@ services:
       REDIS_USERNAME: ""
       REDIS_PASSWORD: ${REDIS_PASSWORD:?required}
       AUTH_TOKEN_TTL: ${AUTH_TOKEN_TTL:?required}
+      # 由启动进程或秘密管理系统注入，不放入构建参数或镜像。
+      API_CRYPTO_PRIVATE_KEY_PKCS8_BASE64: ${API_CRYPTO_PRIVATE_KEY_PKCS8_BASE64:?inject at runtime; see deploy/README.md}
+      API_CRYPTO_REPLAY_MAX_ENTRIES: ${API_CRYPTO_REPLAY_MAX_ENTRIES:-10000}
       BOOTSTRAP_USERNAME: ${BOOTSTRAP_USERNAME:-Admin}
       BOOTSTRAP_PASSWORD: ${BOOTSTRAP_PASSWORD:?required}
       # Spring Boot 通过 HTTP 同源提供前端静态资源与 /api。
@@ -72,6 +75,7 @@ services:
       PRIVACY_DEV_HMAC_KEY_FILE: file:/run/secrets/privacy_hmac_key
       # 迁移 gate 只能由维护流程推进：应用内接口默认关闭，仅在本机演练时临时置 true。
       PRIVACY_GATE_ALLOW_API_ADVANCE: ${PRIVACY_GATE_ALLOW_API_ADVANCE:-false}
+      POE2_INGEST_TOKEN: ${POE2_INGEST_TOKEN:-}
     secrets:
       - privacy_key
       - privacy_hmac_key

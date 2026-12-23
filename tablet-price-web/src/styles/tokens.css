@@ -1,0 +1,64 @@
+:root {
+  --bg-canvas: #0f0e0e;
+  --bg-nav: #121214;
+  --bg-table: #141416;
+  --bg-inspector: #161618;
+  --bg-table-head: #1a1a1e;
+  --bg-table-foot: #161619;
+  --bg-row-selected: #1f1d17;
+  --bg-surface-soft: rgba(255, 255, 255, 0.04);
+  --bg-surface-hover: rgba(255, 255, 255, 0.06);
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-default: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --accent-gold: #e8c268;
+  --accent-gold-bg: rgba(232, 194, 104, 0.14);
+  --accent-gold-border: rgba(232, 194, 104, 0.45);
+
+  --semantic-green: #7dd9a6;
+  --semantic-red: #e07866;
+
+  --text-primary: #f2f2f2;
+  --text-secondary: #d4d4d8;
+  --text-muted: #a8a8a8;
+  --text-dim: #7a7a82;
+  --text-selected: #f8f3e6;
+
+  --font-sans: 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', system-ui, -apple-system, sans-serif;
+  --font-num: 'Inter', 'Noto Sans SC', system-ui, sans-serif;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-card: 12px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+button {
+  font-family: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: inherit;
+}
+
+.tabular-nums {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}

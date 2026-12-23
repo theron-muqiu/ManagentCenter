@@ -1,6 +1,9 @@
 package com.muqiu.managentcenter.common;
 
 import com.muqiu.managentcenter.common.dto.ErrorData;
+import com.muqiu.managentcenter.common.crypto.ApiCryptoResponseAdvice;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -83,6 +86,23 @@ public class ApiExceptionHandler {
             return unexpected(exception, request);
         }
         return ResponseEntity.notFound().build();
+    }
+
+    /** 密文写出失败时禁止重入；已提交的响应不追加任何明文。 */
+    @ExceptionHandler({ApiCryptoResponseAdvice.EncryptionFailure.class,
+            org.springframework.http.converter.HttpMessageNotWritableException.class, IOException.class})
+    public ResponseEntity<ApiResponse<ErrorData>> responseWriteFailure(Exception exception, HttpServletRequest request,
+            HttpServletResponse response) {
+        if (!(exception instanceof ApiCryptoResponseAdvice.EncryptionFailure) && !ApiCryptoResponseAdvice.hasStarted(request)) {
+            return unexpected(exception, request);
+        }
+        ApiCryptoResponseAdvice.disable(request);
+        request.setAttribute("audit.errorCode", ErrorCode.INTERNAL_ERROR.code());
+        log.error("[报文加密] 响应写出失败 requestId={}", request.getAttribute("audit.requestId"));
+        if (response.isCommitted()) return null;
+        response.resetBuffer();
+        return ResponseEntity.internalServerError().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(ApiResponse.failure(ErrorCode.INTERNAL_ERROR, ErrorData.of(request.getAttribute("audit.requestId"))));
     }
 
     /** 未知失败仅记录请求标识及异常类型，防止异常原文泄漏 SQL/凭据。 */

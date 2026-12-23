@@ -2,6 +2,8 @@
 backend/target/
 node_modules/
 frontend/dist/
+tablet-price-web/dist/
+desktop-client/
 .pnpm-store/
 .vite/
 *.tsbuildinfo

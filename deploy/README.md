@@ -27,6 +27,37 @@ docker build --network host --build-arg HTTP_PROXY --build-arg HTTPS_PROXY \
 docker compose up -d --remove-orphans --wait
 ```
 
+## 登录报文加密配置
+
+RSA 私钥是必需的运行时配置，与数据库隐私密钥无关。开发时在仓库外创建仅当前用户可读的目录，并在执行 Compose 或 Maven 的同一 Shell 中注入：
+
+```sh
+umask 077
+mkdir -p "$HOME/.managementcenter-crypto"
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$HOME/.managementcenter-crypto/api-rsa.pem"
+openssl pkey -in "$HOME/.managementcenter-crypto/api-rsa.pem" -pubout -out "$HOME/.managementcenter-crypto/api-rsa-public.pem"
+export API_CRYPTO_PRIVATE_KEY_PKCS8_BASE64="$(openssl pkcs8 -topk8 -nocrypt -in "$HOME/.managementcenter-crypto/api-rsa.pem" -outform DER | openssl base64 -A)"
+docker compose config --quiet
+```
+
+- `API_CRYPTO_PRIVATE_KEY_PKCS8_BASE64` 是标准 Base64 编码的 **PKCS#8 DER**，不是 PEM 文本，也不是已加密的私钥。生产应由秘密管理系统在运行时注入，不写入 `.env`、构建参数或前端；禁止输出完整 Compose 配置、容器环境或密钥原文。`API_CRYPTO_REPLAY_MAX_ENTRIES` 可选，默认 `10000`。
+- 公钥接口由私钥推导并输出 **SPKI PEM**；前端页内缓存 60 秒。轮换时更换注入值并重启后端，旧页面请刷新后重新提交。单实例判重不跨副本或重启。前后端一起更新，登录不接受旧版明文协议。
+- Java 与 Web Crypto 对齐：RSA-2048 OAEP，主哈希与 MGF1 均为 SHA-256、空 label；AES-256-GCM 为 12 字节 IV、16 字节标签和 UTF-8 AAD，线上统一使用标准带填充 Base64。同一交换内响应复用请求 AES，但 IV 的方向位相反，HTTP 状态也参与响应认证。完整字节格式见[接口设计](../docs/requirements/XQ20261209-001/ai-devlop-plan/接口设计.md#4-v1-线上编码与认证元数据)。
+- 用受控 HTTPS 测试环境和合成账号验收：确认登录请求体、`encrypt-key` 请求头为 Base64 密文，业务响应无 `encrypt-key`；在同一实例的有效时间窗内重复提交同一测试报文，预期第二次返回 `409 / 40924`。检查浏览器只按既有规则保存访问 Token，不保存 AES。对外仍必须用 HTTPS；本地回环 HTTP 只支持开发，不代表 HTTPS 抓包验收。
+
+### 加密相关文件
+
+| 文件 | 职责 |
+|---|---|
+| [ApiEncrypt](../backend/src/main/java/com/muqiu/managentcenter/common/crypto/ApiEncrypt.java) | 标记加密接口，可单独启用响应加密 |
+| [ApiCrypto](../backend/src/main/java/com/muqiu/managentcenter/common/crypto/ApiCrypto.java)、[ApiCryptoKeys](../backend/src/main/java/com/muqiu/managentcenter/common/crypto/ApiCryptoKeys.java) | 实现 RSA-OAEP、AES-GCM 和 Base64；启动时加载私钥并导出公钥 |
+| [PublicKeyController](../backend/src/main/java/com/muqiu/managentcenter/common/crypto/PublicKeyController.java) | 公开 SPKI 公钥，不公开私钥 |
+| [ApiCryptoInterceptor](../backend/src/main/java/com/muqiu/managentcenter/common/crypto/ApiCryptoInterceptor.java)、[ApiCryptoMvcConfiguration](../backend/src/main/java/com/muqiu/managentcenter/common/crypto/ApiCryptoMvcConfiguration.java) | 识别标记、检查请求头和路由，注册专用 JSON 读取器 |
+| [ApiCryptoRequestAdvice](../backend/src/main/java/com/muqiu/managentcenter/common/crypto/ApiCryptoRequestAdvice.java)、[NonceReplayGuard](../backend/src/main/java/com/muqiu/managentcenter/common/crypto/NonceReplayGuard.java) | 在业务对象绑定前解密、验证完整性并原子判重 |
+| [ApiCryptoResponseAdvice](../backend/src/main/java/com/muqiu/managentcenter/common/crypto/ApiCryptoResponseAdvice.java) | 使用本次请求密钥加密响应，不写出业务明文作为失败回退 |
+| [apiCrypto](../frontend/src/api/apiCrypto.ts)、[encryptedHttp](../frontend/src/api/encryptedHttp.ts) | Web Crypto 加解密、公钥缓存、axios 专用拦截和交换状态清理 |
+| [application.yml](../backend/src/main/resources/application.yml)、[compose.yml](../compose.yml) | 仅引用运行时私钥变量及防重放容量设置 |
+
 ## 账单导入特性前置（2026-11-19 更新）
 
 - **专用实例**：独立 MySQL 8.4 与 Redis 7，库名须满足既有测试保护（`/rbac_test`），不得连接生产或共享实例。

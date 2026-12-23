@@ -37,17 +37,20 @@ public enum ErrorCode {
     BATCH_BUSY(40921, 409, "该批次正在处理"),
     SOURCE_ALREADY_PROCESSED(40922, 409, "来源交易已处理，请核对已有记录"),
     DUPLICATE_REVIEW_REQUIRED(40923, 409, "疑似重复需先核对"),
+    ENCRYPTED_REQUEST_REPLAY(40924, 409, "加密请求已受理，请重新提交"),
     PREVIEW_EXPIRED(41020, 410, "预览已过期，请重新上传"),
     IMPORT_CANCELLED(41021, 410, "批次已取消，请重新上传"),
     FILE_TOO_LARGE(41320, 413, "文件超过大小限制"),
     ROW_LIMIT_EXCEEDED(41321, 413, "账单超过交易行数限制"),
     EXPANSION_LIMIT(41322, 413, "文件展开超过安全限制"),
+    ENCRYPTED_BODY_TOO_LARGE(41323, 413, "加密请求体超过大小限制"),
     NEEDS_INPUT(42220, 422, "请补充必要信息"),
     INVALID_REFERENCE(42221, 422, "关联记录不可用于当前操作"),
     IMPORT_CAPACITY(42920, 429, "导入繁忙，请稍后重试"),
     INTERNAL_ERROR(50000, 500, "服务暂时不可用"),
     REDIS_UNAVAILABLE(50301, 503, "认证服务暂时不可用"),
-    KEY_UNAVAILABLE(50320, 503, "数据保护服务暂时不可用");
+    KEY_UNAVAILABLE(50320, 503, "数据保护服务暂时不可用"),
+    ENCRYPTED_REQUEST_CAPACITY(50321, 503, "加密请求服务繁忙，请稍后重试");
 
     /** 稳定结果码。 */
     private final int code;
