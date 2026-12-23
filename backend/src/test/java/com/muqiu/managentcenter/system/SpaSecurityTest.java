@@ -32,12 +32,15 @@ class SpaSecurityTest {
     void anonymousBrowserCanLoadSpaRoutes() throws Exception {
         mvc.perform(get("/")).andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
         mvc.perform(get("/finance/details")).andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
+        mvc.perform(get("/public")).andExpect(status().isOk()).andExpect(forwardedUrl("/public/index.html"));
+        mvc.perform(get("/public/")).andExpect(status().isOk()).andExpect(forwardedUrl("/public/index.html"));
     }
 
     @Test
     void missingStaticAssetKeepsNotFoundStatus() throws Exception {
         mvc.perform(get("/assets/missing.js")).andExpect(status().isNotFound());
         mvc.perform(get("/favicon.ico")).andExpect(status().isNotFound());
+        mvc.perform(get("/public/assets/missing.js")).andExpect(status().isNotFound());
     }
 
     @Test
