@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.muqiu.managentcenter.common.ApiExceptionHandler;
+import com.muqiu.managentcenter.poe2.config.Poe2Properties;
 import com.muqiu.managentcenter.system.config.SecurityConfiguration;
 import com.muqiu.managentcenter.system.config.SpaWebConfiguration;
 import com.muqiu.managentcenter.system.repository.PermissionRepository;
@@ -25,6 +26,7 @@ class SpaSecurityTest {
     @MockitoBean RedisTokenStore tokens;
     @MockitoBean UserRepository users;
     @MockitoBean PermissionRepository permissions;
+    @MockitoBean Poe2Properties poe2Properties;
 
     @Test
     void anonymousBrowserCanLoadSpaRoutes() throws Exception {

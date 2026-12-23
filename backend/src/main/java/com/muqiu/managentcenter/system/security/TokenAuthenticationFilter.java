@@ -23,9 +23,11 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
     /** 用户查询。 */ private final UserRepository users;
     /** 即时权限查询。 */ private final PermissionRepository permissions;
     /** 安全响应编码。 */ private final ObjectMapper mapper;
+    /** PoE2 客户端上报令牌。 */ private final String poe2IngestToken;
     /** 注入当前请求认证依赖。 */
-    public TokenAuthenticationFilter(RedisTokenStore tokens, UserRepository users, PermissionRepository permissions, ObjectMapper mapper) {
+    public TokenAuthenticationFilter(RedisTokenStore tokens, UserRepository users, PermissionRepository permissions, ObjectMapper mapper, String poe2IngestToken) {
         this.tokens = tokens; this.users = users; this.permissions = permissions; this.mapper = mapper;
+        this.poe2IngestToken = poe2IngestToken;
     }
 
     @Override
@@ -41,8 +43,19 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
         try {
             if (request.getParameterMap().keySet().stream().anyMatch(name -> java.util.Set.of("token", "access_token", "accesstoken", "authorization").contains(name.toLowerCase(java.util.Locale.ROOT))))
                 throw new ApiException(ErrorCode.INVALID_INPUT);
-            boolean login = request.getMethod().equals("POST") && request.getRequestURI().substring(request.getContextPath().length()).equals("/api/auth/login");
-            if (!login) {
+            String path = request.getRequestURI().substring(request.getContextPath().length());
+            boolean login = request.getMethod().equals("POST") && path.equals("/api/auth/login");
+            boolean publicKey = request.getMethod().equals("GET") && path.equals("/api/public-key");
+            boolean poe2Ingest = path.startsWith("/api/poe2/ingest/");
+            if (poe2Ingest) {
+                String provided = request.getHeader("X-Ingest-Token");
+                if (poe2IngestToken == null || poe2IngestToken.isBlank() || provided == null
+                        || !java.security.MessageDigest.isEqual(
+                                poe2IngestToken.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                                provided.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+                    throw new ApiException(ErrorCode.UNAUTHENTICATED);
+                }
+            } else if (!login && !publicKey) {
                 String header = request.getHeader("Authorization");
                 if (header == null || !header.startsWith("Bearer ") || java.util.Collections.list(request.getHeaders("Authorization")).size() != 1)
                     throw new ApiException(ErrorCode.UNAUTHENTICATED);

@@ -10,7 +10,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class SpaWebConfiguration implements WebMvcConfigurer {
     static final List<String> PAGE_ROUTES = List.of(
             "/", "/login", "/system/users", "/system/roles", "/audit/operations", "/audit/logins",
-            "/finance", "/finance/stats", "/finance/imports", "/finance/details", "/unavailable", "/forbidden");
+            "/finance", "/finance/stats", "/finance/imports", "/finance/details", "/poe2/tablets",
+            "/unavailable", "/forbidden");
 
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {

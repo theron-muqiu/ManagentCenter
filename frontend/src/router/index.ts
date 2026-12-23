@@ -14,6 +14,7 @@ export const router = createRouter({ history: createWebHistory(), routes: [
     { path: 'finance/stats', component: () => import('../views/finance/FinanceStatsView.vue'), meta: { permission: 'menu:finance' } },
     { path: 'finance/imports', redirect: '/finance/stats', meta: { permission: 'menu:finance' } },
     { path: 'finance/details', component: () => import('../views/finance/FinanceDetailsView.vue'), meta: { permission: 'menu:finance' } },
+    { path: 'poe2/tablets', component: () => import('../views/poe2/TabletMarketView.vue'), meta: { permission: 'menu:poe2' } },
     { path: 'unavailable', component: () => import('../views/UnavailableView.vue') },
     { path: 'forbidden', component: () => import('../views/ForbiddenView.vue') },
   ] },

@@ -21,7 +21,10 @@ public final class PermissionDefinitions {
             new Definition("menu:audit", "日志管理", 0, null, null, 1),
             new Definition("operation-log:query", "操作记录", 1, "menu:audit", "/audit/operations", 0),
             new Definition("login-log:query", "登录日志", 1, "menu:audit", "/audit/logins", 1),
-            new Definition("menu:finance", "记账管理", 0, null, "/finance", 2)
+            new Definition("menu:finance", "记账管理", 0, null, "/finance", 2),
+            new Definition("menu:poe2", "市集看板", 0, null, "/poe2/tablets", 3),
+            new Definition("poe2:tablet:query", "查看石板价格", 2, "menu:poe2", null, 0),
+            new Definition("poe2:rate:refresh", "刷新通货汇率", 2, "menu:poe2", null, 1)
     );
 
     /** 仅静态定义，不允许实例化。 */
