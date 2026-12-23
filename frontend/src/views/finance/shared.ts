@@ -1,3 +1,5 @@
+import { formatDateTime } from '../../shared/datetime'
+
 /** 记账模块前端共用的格式化与辅助函数。 */
 
 /** 当前月份 YYYY-MM（浏览器本地时区，与账本时区一致时可直接使用）。 */
@@ -13,10 +15,9 @@ export function toIso(value: Date | string | null): string {
   return date.toISOString()
 }
 
-/** 展示时间，按本地时区。 */
+/** 展示时间，统一按东八区输出 yyyy-MM-dd HH:mm:ss。 */
 export function formatTime(value: string | null): string {
-  if (!value) return '—'
-  return new Date(value).toLocaleString('zh-CN', { hour12: false })
+  return formatDateTime(value)
 }
 
 /** 展示日期。 */
