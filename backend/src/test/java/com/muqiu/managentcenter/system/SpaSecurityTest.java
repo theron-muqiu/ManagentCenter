@@ -35,6 +35,7 @@ class SpaSecurityTest {
     @Test
     void missingStaticAssetKeepsNotFoundStatus() throws Exception {
         mvc.perform(get("/assets/missing.js")).andExpect(status().isNotFound());
+        mvc.perform(get("/favicon.ico")).andExpect(status().isNotFound());
     }
 
     @Test
