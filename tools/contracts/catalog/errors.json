@@ -213,6 +213,12 @@
       "template": "疑似重复需先核对"
     },
     {
+      "code": 40924,
+      "symbol": "ENCRYPTED_REQUEST_REPLAY",
+      "httpStatus": 409,
+      "template": "加密请求已受理，请重新提交"
+    },
+    {
       "code": 41020,
       "symbol": "PREVIEW_EXPIRED",
       "httpStatus": 410,
@@ -241,6 +247,12 @@
       "symbol": "EXPANSION_LIMIT",
       "httpStatus": 413,
       "template": "文件展开超过安全限制"
+    },
+    {
+      "code": 41323,
+      "symbol": "ENCRYPTED_BODY_TOO_LARGE",
+      "httpStatus": 413,
+      "template": "加密请求体超过大小限制"
     },
     {
       "code": 42220,
@@ -277,6 +289,12 @@
       "symbol": "KEY_UNAVAILABLE",
       "httpStatus": 503,
       "template": "数据保护服务暂时不可用"
+    },
+    {
+      "code": 50321,
+      "symbol": "ENCRYPTED_REQUEST_CAPACITY",
+      "httpStatus": 503,
+      "template": "加密请求服务繁忙，请稍后重试"
     }
   ]
 }

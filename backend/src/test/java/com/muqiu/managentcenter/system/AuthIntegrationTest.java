@@ -44,13 +44,11 @@ class AuthIntegrationTest {
     /** 正确管理员登录，两份凭据可共存，退出仅影响当前凭据。 */
     @Test void loginAndLogoutAreIndependent() throws Exception {
         String body = mapper.writeValueAsString(Map.of("username", System.getenv("BOOTSTRAP_USERNAME"), "password", System.getenv("BOOTSTRAP_PASSWORD")));
-        var first = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk()).andReturn();
-        var second = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk()).andReturn();
-        String a = mapper.readTree(first.getResponse().getContentAsString()).path("data").path("token").asText();
-        String b = mapper.readTree(second.getResponse().getContentAsString()).path("data").path("token").asText();
+        String a = EncryptedLoginFixture.login(mvc, mapper, body, 200).body().requiredAt("/data/token").asText();
+        String b = EncryptedLoginFixture.login(mvc, mapper, body, 200).body().requiredAt("/data/token").asText();
         try {
             mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + a)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.permissionCodes.length()").value(15)).andExpect(jsonPath("$.data.user.passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.data.permissionCodes.length()").value(16)).andExpect(jsonPath("$.data.user.passwordHash").doesNotExist())
                 .andExpect(cookie().doesNotExist("JSESSIONID"));
             mvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + a)).andExpect(status().isOk());
             mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + a)).andExpect(status().isUnauthorized());
@@ -60,10 +58,11 @@ class AuthIntegrationTest {
     /** 未认证、未知入口和非法输入都不能绕过安全链。 */
     @Test void rejectsMissingCredentialsAndInvalidLogin() throws Exception {
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value(40101));
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"unknown\",\"password\":\"wrong\"}"))
-            .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value(40102));
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"unknown\",\"password\":\"wrong\",\"superAdmin\":true}"))
-            .andExpect(status().isBadRequest());
+        assertThat(EncryptedLoginFixture.login(mvc, mapper, "{\"username\":\"unknown\",\"password\":\"wrong\"}", 401)
+                .body().required("code").asInt()).isEqualTo(40102);
+        EncryptedLoginFixture.login(mvc, mapper, "{\"username\":\"unknown\",\"password\":\"wrong\",\"superAdmin\":true}", 400);
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
     }
     /** 无角色账号可登录，修改认证版本后全部旧凭据失效。 */
     @Test void versionRevokesEveryTokenAndDefaultDenies() throws Exception {
@@ -139,11 +138,9 @@ class AuthIntegrationTest {
                 .content(mapper.writeValueAsString(Map.of("oldPassword", password, "newPassword", replacement)))).andExpect(status().isOk());
             mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + a.token())).andExpect(status().isUnauthorized());
             mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + b.token())).andExpect(status().isUnauthorized());
-            mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("username", username, "password", password))))
-                .andExpect(status().isUnauthorized());
-            var login = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("username", username, "password", replacement))))
-                .andExpect(status().isOk()).andReturn();
-            tokens.revoke(mapper.readTree(login.getResponse().getContentAsString()).path("data").path("token").asText());
+            EncryptedLoginFixture.login(mvc, mapper, mapper.writeValueAsString(Map.of("username", username, "password", password)), 401);
+            var login = EncryptedLoginFixture.login(mvc, mapper, mapper.writeValueAsString(Map.of("username", username, "password", replacement)), 200);
+            tokens.revoke(login.body().requiredAt("/data/token").asText());
         } finally { tokens.revoke(a.token()); tokens.revoke(b.token()); jdbc.update("DELETE FROM sys_user WHERE id=?", id); }
     }
     /** 登录与改密竞争时，旧密码不会在改密提交后留下有效凭据。 */
@@ -170,8 +167,7 @@ class AuthIntegrationTest {
             assertThat(change.get(20, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             oldLogin = login.get(20, java.util.concurrent.TimeUnit.SECONDS);
             if (oldLogin != null) mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + oldLogin.token())).andExpect(status().isUnauthorized());
-            mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("username", username, "password", password))))
-                .andExpect(status().isUnauthorized());
+            EncryptedLoginFixture.login(mvc, mapper, mapper.writeValueAsString(Map.of("username", username, "password", password)), 401);
         } finally { if (oldLogin != null) tokens.revoke(oldLogin.token()); tokens.revoke(current.token()); jdbc.update("DELETE FROM sys_user WHERE id=?", id); }
     }
 }

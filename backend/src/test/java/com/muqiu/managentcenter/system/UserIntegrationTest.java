@@ -45,7 +45,7 @@ class UserIntegrationTest {
         try {
             var created = mvc.perform(post("/api/users").header("Authorization", header).contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(Map.of("username", username, "displayName", "用户测试", "password", password, "phone", "  +12345678  ", "email", "   "))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value(1)).andExpect(jsonPath("$.data.phone").value("+12345678"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value(1)).andExpect(jsonPath("$.data.phone").value("+12****78"))
                 .andExpect(jsonPath("$.data.email").isEmpty()).andExpect(jsonPath("$.data.roles.length()").value(0)).andReturn();
             id = Long.parseLong(mapper.readTree(created.getResponse().getContentAsString()).path("data").path("id").asText());
             var old = tokens.issue(id, 0);
@@ -59,8 +59,8 @@ class UserIntegrationTest {
                 mvc.perform(put("/api/users/" + id + "/status").header("Authorization", header).contentType(MediaType.APPLICATION_JSON).content("{\"version\":\"1\",\"status\":0}"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value("2"));
                 mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + old.token())).andExpect(status().isUnauthorized());
-                mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("username", username, "password", password))))
-                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value(40302));
+                assertThat(EncryptedLoginFixture.login(mvc, mapper, mapper.writeValueAsString(Map.of("username", username, "password", password)), 403)
+                        .body().required("code").asInt()).isEqualTo(40302);
                 mvc.perform(put("/api/users/" + id + "/status").header("Authorization", header).contentType(MediaType.APPLICATION_JSON).content("{\"version\":\"2\",\"status\":0}"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value("2"));
                 mvc.perform(put("/api/users/" + id + "/status").header("Authorization", header).contentType(MediaType.APPLICATION_JSON).content("{\"version\":\"2\",\"status\":1}"))
