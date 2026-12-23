@@ -18,5 +18,7 @@ public class SpaWebConfiguration implements WebMvcConfigurer {
         for (String route : PAGE_ROUTES) {
             registry.addViewController(route).setViewName("forward:/index.html");
         }
+        registry.addViewController("/public").setViewName("forward:/public/index.html");
+        registry.addViewController("/public/").setViewName("forward:/public/index.html");
     }
 }

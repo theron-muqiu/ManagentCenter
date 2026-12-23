@@ -46,6 +46,7 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
             String path = request.getRequestURI().substring(request.getContextPath().length());
             boolean login = request.getMethod().equals("POST") && path.equals("/api/auth/login");
             boolean publicKey = request.getMethod().equals("GET") && path.equals("/api/public-key");
+            boolean publicTablets = request.getMethod().equals("GET") && path.equals("/api/base/tablets/mods");
             boolean poe2Ingest = path.startsWith("/api/poe2/ingest/");
             if (poe2Ingest) {
                 String provided = request.getHeader("X-Ingest-Token");
@@ -55,7 +56,7 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
                                 provided.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
                     throw new ApiException(ErrorCode.UNAUTHENTICATED);
                 }
-            } else if (!login && !publicKey) {
+            } else if (!login && !publicKey && !publicTablets) {
                 String header = request.getHeader("Authorization");
                 if (header == null || !header.startsWith("Bearer ") || java.util.Collections.list(request.getHeaders("Authorization")).size() != 1)
                     throw new ApiException(ErrorCode.UNAUTHENTICATED);
